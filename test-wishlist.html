@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test Wishlist Functionality</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        .heart { cursor: pointer; font-size: 24px; }
+        .red { color: red; }
+        .gray { color: gray; }
+        button { margin: 10px; padding: 10px; }
+        #status { margin: 10px 0; padding: 10px; background: #f0f0f0; }
+    </style>
+</head>
+<body>
+    <h1>Wishlist Test</h1>
+    
+    <div id="status">Not logged in</div>
+    
+    <button onclick="login()">Login as Admin</button>
+    <button onclick="checkAuth()">Check Auth Status</button>
+    <button onclick="logout()">Logout</button>
+    
+    <br><br>
+    
+    <div>
+        <h3>Product 1: Walton AC</h3>
+        <span class="heart gray" id="heart1" onclick="toggleWishlist(1)">♡</span>
+        <button onclick="checkWishlist(1)">Check Wishlist Status</button>
+    </div>
+    
+    <div>
+        <h3>Product 2: Vision AC</h3>
+        <span class="heart gray" id="heart2" onclick="toggleWishlist(2)">♡</span>
+        <button onclick="checkWishlist(2)">Check Wishlist Status</button>
+    </div>
+
+    <script>
+        async function login() {
+            try {
+                const response = await fetch('/api/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({
+                        email: 'admin@example.com',
+                        password: 'password123'
+                    })
+                });
+                
+                if (response.ok) {
+                    const user = await response.json();
+                    document.getElementById('status').innerHTML = `Logged in as: ${user.email}`;
+                    console.log('Login successful:', user);
+                } else {
+                    document.getElementById('status').innerHTML = 'Login failed';
+                }
+            } catch (error) {
+                console.error('Login error:', error);
+            }
+        }
+        
+        async function checkAuth() {
+            try {
+                const response = await fetch('/api/user', {
+                    credentials: 'include'
+                });
+                
+                if (response.ok) {
+                    const user = await response.json();
+                    document.getElementById('status').innerHTML = `Authenticated as: ${user.email}`;
+                } else {
+                    document.getElementById('status').innerHTML = 'Not authenticated';
+                }
+            } catch (error) {
+                console.error('Auth check error:', error);
+            }
+        }
+        
+        async function logout() {
+            try {
+                await fetch('/api/logout', {
+                    method: 'POST',
+                    credentials: 'include'
+                });
+                document.getElementById('status').innerHTML = 'Logged out';
+            } catch (error) {
+                console.error('Logout error:', error);
+            }
+        }
+        
+        async function toggleWishlist(productId) {
+            const heart = document.getElementById(`heart${productId}`);
+            const isInWishlist = heart.classList.contains('red');
+            
+            try {
+                if (isInWishlist) {
+                    // Remove from wishlist
+                    const response = await fetch('/api/wishlist/remove', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'include',
+                        body: JSON.stringify({ productId: productId })
+                    });
+                    
+                    if (response.ok) {
+                        heart.innerHTML = '♡';
+                        heart.className = 'heart gray';
+                        console.log(`Removed product ${productId} from wishlist`);
+                    }
+                } else {
+                    // Add to wishlist
+                    const response = await fetch('/api/wishlist/add', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'include',
+                        body: JSON.stringify({ productId: productId })
+                    });
+                    
+                    if (response.ok) {
+                        heart.innerHTML = '♥';
+                        heart.className = 'heart red';
+                        console.log(`Added product ${productId} to wishlist`);
+                    }
+                }
+            } catch (error) {
+                console.error('Wishlist toggle error:', error);
+            }
+        }
+        
+        async function checkWishlist(productId) {
+            try {
+                const response = await fetch(`/api/wishlist/check/${productId}`, {
+                    credentials: 'include'
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    const heart = document.getElementById(`heart${productId}`);
+                    
+                    if (data.isInWishlist) {
+                        heart.innerHTML = '♥';
+                        heart.className = 'heart red';
+                    } else {
+                        heart.innerHTML = '♡';
+                        heart.className = 'heart gray';
+                    }
+                    
+                    console.log(`Product ${productId} wishlist status:`, data.isInWishlist);
+                }
+            } catch (error) {
+                console.error('Wishlist check error:', error);
+            }
+        }
+        
+        // Check auth status on page load
+        checkAuth();
+    </script>
+</body>
+</html>

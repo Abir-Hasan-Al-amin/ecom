@@ -1,0 +1,1735 @@
+import { useState, useEffect } from 'react';
+import { useQuery, useMutation } from '@tanstack/react-query';
+import { useAuth } from '@/hooks/use-auth';
+import { Product, Category, Order, User } from '@shared/schema';
+import { apiRequest, queryClient } from '@/lib/queryClient';
+import { formatCurrency } from '@/lib/utils';
+import { z } from 'zod';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useToast } from '@/hooks/use-toast';
+import { 
+  Form, 
+  FormControl, 
+  FormField, 
+  FormItem, 
+  FormLabel, 
+  FormMessage 
+} from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import BulkImport from '@/components/BulkImport';
+import { 
+  Table, 
+  TableBody, 
+  TableCell, 
+  TableHead, 
+  TableHeader, 
+  TableRow 
+} from '@/components/ui/table';
+import { 
+  Card, 
+  CardContent, 
+  CardDescription, 
+  CardFooter, 
+  CardHeader, 
+  CardTitle 
+} from '@/components/ui/card';
+import { 
+  Dialog, 
+  DialogContent, 
+  DialogDescription, 
+  DialogFooter, 
+  DialogHeader, 
+  DialogTitle, 
+  DialogTrigger 
+} from '@/components/ui/dialog';
+import { 
+  Select, 
+  SelectContent, 
+  SelectItem, 
+  SelectTrigger, 
+  SelectValue 
+} from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import { Checkbox } from '@/components/ui/checkbox';
+import { useLocation } from 'wouter';
+import { 
+  Package, 
+  Users, 
+  ShoppingBag, 
+  Tag, 
+  Grid, 
+  Plus,
+  Edit,
+  Trash2,
+  Image,
+  Check,
+  Search,
+  BarChart3,
+  LineChart,
+  PieChart
+} from 'lucide-react';
+import {
+  AreaChart,
+  Area,
+  BarChart,
+  Bar,
+  LineChart as RechartsLineChart,
+  Line,
+  PieChart as RechartsPieChart,
+  Pie,
+  Cell,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+  ResponsiveContainer
+} from 'recharts';
+
+// Product form schema
+const productSchema = z.object({
+  name: z.string().min(3, "Name must be at least 3 characters"),
+  slug: z.string().min(3, "Slug must be at least 3 characters"),
+  description: z.string().optional(),
+  price: z.preprocess(
+    (a) => parseFloat(a as string),
+    z.number().positive("Price must be positive")
+  ),
+  compareAtPrice: z.preprocess(
+    (a) => (a === '' ? null : parseFloat(a as string)),
+    z.number().positive("Compare price must be positive").nullable()
+  ),
+  image: z.string().optional(),
+  categoryId: z.preprocess(
+    (a) => (a === 'none' || a === '' ? null : parseInt(a as string)),
+    z.number().int().positive().nullable()
+  ),
+  inStock: z.boolean().default(true),
+  rating: z.preprocess(
+    (a) => parseFloat(a as string),
+    z.number().min(0).max(5).default(0)
+  ),
+  reviewCount: z.preprocess(
+    (a) => parseInt(a as string),
+    z.number().int().nonnegative().default(0)
+  ),
+  isFeatured: z.boolean().default(false),
+  isNew: z.boolean().default(false),
+  isSale: z.boolean().default(false)
+});
+
+// Category form schema
+const categorySchema = z.object({
+  name: z.string().min(2, "Name must be at least 2 characters"),
+  slug: z.string().min(2, "Slug must be at least 2 characters"),
+  image: z.string().optional()
+});
+
+type ProductFormValues = z.infer<typeof productSchema>;
+type CategoryFormValues = z.infer<typeof categorySchema>;
+
+export default function AdminPage() {
+  const [, navigate] = useLocation();
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const [activeTab, setActiveTab] = useState("products");
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [editingCategory, setEditingCategory] = useState<Category | null>(null);
+  const [isProductDialogOpen, setIsProductDialogOpen] = useState(false);
+  const [isCategoryDialogOpen, setIsCategoryDialogOpen] = useState(false);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [isChartVisible, setIsChartVisible] = useState(false);
+  
+  // Set charts visibility with a slight delay for better transition effect
+  useEffect(() => {
+    if (activeTab === "dashboard") {
+      const timer = setTimeout(() => {
+        setIsChartVisible(true);
+      }, 300);
+      return () => clearTimeout(timer);
+    } else {
+      setIsChartVisible(false);
+    }
+  }, [activeTab]);
+  
+  // Check if user is admin
+  const isAdmin = user?.email === "admin@example.com"; // Simple admin check
+  
+  // Redirect non-admin users
+  useEffect(() => {
+    if (user && !isAdmin) {
+      toast({
+        title: "Access Denied",
+        description: "You don't have permission to access the admin panel.",
+        variant: "destructive"
+      });
+      navigate("/");
+    } else if (!user) {
+      navigate("/auth");
+    }
+  }, [user, isAdmin, navigate, toast]);
+  
+  // Fetch products
+  const { data: products, isLoading: isLoadingProducts } = useQuery<Product[]>({
+    queryKey: ['/api/products'],
+    queryFn: async () => {
+      const res = await fetch('/api/products', {
+        credentials: 'include'
+      });
+      if (!res.ok) {
+        throw new Error('Failed to fetch products');
+      }
+      return res.json();
+    },
+  });
+
+  // Fetch admin analytics
+  const { data: analytics, isLoading: isLoadingAnalytics } = useQuery({
+    queryKey: ['/api/admin/analytics/overview'],
+    queryFn: async () => {
+      const res = await fetch('/api/admin/analytics/overview', {
+        credentials: 'include'
+      });
+      if (!res.ok) throw new Error('Failed to fetch analytics');
+      return res.json();
+    },
+    enabled: !!isAdmin,
+  });
+  
+  // Fetch categories
+  const { data: categories, isLoading: isLoadingCategories } = useQuery<Category[]>({
+    queryKey: ['/api/categories'],
+    queryFn: async () => {
+      const res = await fetch('/api/categories', {
+        credentials: 'include'
+      });
+      if (!res.ok) {
+        throw new Error('Failed to fetch categories');
+      }
+      return res.json();
+    },
+  });
+  
+  // Fetch orders
+  const { data: orders, isLoading: isLoadingOrders } = useQuery<Order[]>({
+    queryKey: ['/api/admin/orders'],
+    queryFn: async () => {
+      const res = await fetch('/api/admin/orders', {
+        credentials: 'include'
+      });
+      if (!res.ok) {
+        throw new Error('Failed to fetch orders');
+      }
+      return res.json();
+    },
+    enabled: !!isAdmin,
+  });
+  
+  // Fetch users
+  const { data: users, isLoading: isLoadingUsers } = useQuery<User[]>({
+    queryKey: ['/api/admin/users'],
+    queryFn: async () => {
+      const res = await fetch('/api/admin/users', {
+        credentials: 'include'
+      });
+      if (!res.ok) {
+        throw new Error('Failed to fetch users');
+      }
+      return res.json();
+    },
+    enabled: !!isAdmin,
+  });
+  
+  // Product form setup
+  const productForm = useForm<ProductFormValues>({
+    resolver: zodResolver(productSchema),
+    defaultValues: {
+      name: "",
+      slug: "",
+      description: "",
+      price: 0,
+      compareAtPrice: null,
+      image: "",
+      categoryId: null,
+      inStock: true,
+      rating: 0,
+      reviewCount: 0,
+      isFeatured: false,
+      isNew: false,
+      isSale: false
+    },
+  });
+  
+  // Category form setup
+  const categoryForm = useForm<CategoryFormValues>({
+    resolver: zodResolver(categorySchema),
+    defaultValues: {
+      name: "",
+      slug: "",
+      image: ""
+    },
+  });
+  
+  // Set form values when editing a product
+  useEffect(() => {
+    if (editingProduct) {
+      productForm.reset({
+        name: editingProduct.name,
+        slug: editingProduct.slug,
+        description: editingProduct.description || "",
+        price: editingProduct.price,
+        compareAtPrice: editingProduct.compareAtPrice,
+        image: editingProduct.image || "",
+        categoryId: editingProduct.categoryId,
+        inStock: editingProduct.inStock,
+        rating: editingProduct.rating,
+        reviewCount: editingProduct.reviewCount,
+        isFeatured: editingProduct.isFeatured,
+        isNew: editingProduct.isNew,
+        isSale: editingProduct.isSale
+      });
+    }
+  }, [editingProduct, productForm]);
+  
+  // Set form values when editing a category
+  useEffect(() => {
+    if (editingCategory) {
+      categoryForm.reset({
+        name: editingCategory.name,
+        slug: editingCategory.slug,
+        image: editingCategory.image || ""
+      });
+    }
+  }, [editingCategory, categoryForm]);
+  
+  // Create/update product mutation
+  const productMutation = useMutation({
+    mutationFn: async (data: ProductFormValues) => {
+      if (editingProduct) {
+        return apiRequest('PUT', `/api/admin/products/${editingProduct.id}`, data);
+      } else {
+        return apiRequest('POST', '/api/admin/products', data);
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/products'] });
+      setIsProductDialogOpen(false);
+      setEditingProduct(null);
+      productForm.reset();
+      toast({
+        title: editingProduct ? "Product updated" : "Product created",
+        description: `The product has been ${editingProduct ? 'updated' : 'created'} successfully.`
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "An error occurred",
+        variant: "destructive"
+      });
+    }
+  });
+  
+  // Create/update category mutation
+  const categoryMutation = useMutation({
+    mutationFn: async (data: CategoryFormValues) => {
+      if (editingCategory) {
+        return apiRequest('PUT', `/api/admin/categories/${editingCategory.id}`, data);
+      } else {
+        return apiRequest('POST', '/api/admin/categories', data);
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/categories'] });
+      setIsCategoryDialogOpen(false);
+      setEditingCategory(null);
+      categoryForm.reset();
+      toast({
+        title: editingCategory ? "Category updated" : "Category created",
+        description: `The category has been ${editingCategory ? 'updated' : 'created'} successfully.`
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "An error occurred",
+        variant: "destructive"
+      });
+    }
+  });
+  
+  // Delete product mutation
+  const deleteProductMutation = useMutation({
+    mutationFn: async (id: number) => {
+      return apiRequest('DELETE', `/api/admin/products/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/products'] });
+      setDeleteConfirmId(null);
+      toast({
+        title: "Product deleted",
+        description: "The product has been deleted successfully."
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "An error occurred",
+        variant: "destructive"
+      });
+    }
+  });
+  
+  // Delete category mutation
+  const deleteCategoryMutation = useMutation({
+    mutationFn: async (id: number) => {
+      return apiRequest('DELETE', `/api/admin/categories/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/categories'] });
+      setDeleteConfirmId(null);
+      toast({
+        title: "Category deleted",
+        description: "The category has been deleted successfully."
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "An error occurred",
+        variant: "destructive"
+      });
+    }
+  });
+  
+  // Handle product form submission
+  const onProductSubmit = (values: ProductFormValues) => {
+    productMutation.mutate(values);
+  };
+  
+  // Handle category form submission
+  const onCategorySubmit = (values: CategoryFormValues) => {
+    categoryMutation.mutate(values);
+  };
+  
+  // Generate slug from name
+  const generateSlug = (name: string) => {
+    return name.toLowerCase()
+      .replace(/[^\w\s-]/g, '')
+      .replace(/[\s_-]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+  };
+  
+  // Update slug when name changes
+  const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>, formType: 'product' | 'category') => {
+    const name = e.target.value;
+    const slug = generateSlug(name);
+    
+    if (formType === 'product') {
+      productForm.setValue('name', name);
+      if (!editingProduct) {
+        productForm.setValue('slug', slug);
+      }
+    } else {
+      categoryForm.setValue('name', name);
+      if (!editingCategory) {
+        categoryForm.setValue('slug', slug);
+      }
+    }
+  };
+  
+  // Filter products by search query
+  const filteredProducts = products?.filter(product => 
+    product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    (product.description && product.description.toLowerCase().includes(searchQuery.toLowerCase()))
+  ) || [];
+  
+  // Format date
+  const formatDate = (dateString: string) => {
+    if (!dateString) return "N/A";
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    });
+  };
+  
+  // Get category name by ID
+  const getCategoryName = (categoryId: number | null) => {
+    if (!categoryId) return "None";
+    const category = categories?.find(cat => cat.id === categoryId);
+    return category ? category.name : "Unknown";
+  };
+  
+  // Sample data for charts
+  const salesData = [
+    { name: 'Jan', sales: 4000, orders: 240 },
+    { name: 'Feb', sales: 3000, orders: 198 },
+    { name: 'Mar', sales: 2000, orders: 120 },
+    { name: 'Apr', sales: 2780, orders: 167 },
+    { name: 'May', sales: 1890, orders: 98 },
+    { name: 'Jun', sales: 2390, orders: 144 },
+    { name: 'Jul', sales: 3490, orders: 210 },
+  ];
+
+  const categoryDistributionData = [
+    { name: 'Smartphones', value: 540 },
+    { name: 'Laptops', value: 320 },
+    { name: 'Accessories', value: 450 },
+    { name: 'Audio', value: 280 },
+    { name: 'Wearables', value: 220 },
+  ];
+
+  const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884D8'];
+
+  const productPerformanceData = [
+    { name: 'Wireless Headphones', sales: 210 },
+    { name: 'Smart Watch', sales: 180 },
+    { name: 'Gaming Laptop', sales: 150 },
+    { name: 'Smartphone', sales: 320 },
+    { name: 'Bluetooth Speaker', sales: 160 },
+  ];
+
+  // If user is not admin, return null
+  if (!isAdmin && user) return null;
+  
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50">
+      {/* Enhanced Header */}
+      <div className="bg-white/70 backdrop-blur-lg border-b border-white/20 shadow-sm">
+        <div className="max-w-7xl mx-auto px-6 lg:px-8">
+          <div className="flex justify-between items-center py-8">
+            <div className="space-y-1">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-gradient-to-r from-blue-600 to-indigo-600 rounded-xl flex items-center justify-center">
+                  <span className="text-white font-bold text-lg">F</span>
+                </div>
+                <div>
+                  <h1 className="text-3xl font-bold bg-gradient-to-r from-gray-900 to-gray-700 bg-clip-text text-transparent">
+                    Admin Dashboard
+                  </h1>
+                  <p className="text-gray-600 font-medium">Welcome back, manage your platform</p>
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-4">
+              <BulkImport onImportComplete={() => {
+                queryClient.invalidateQueries({ queryKey: ['/api/products'] });
+              }} />
+              <Dialog open={isProductDialogOpen} onOpenChange={setIsProductDialogOpen}>
+                <DialogTrigger asChild>
+                  <Button
+                    onClick={() => {
+                      setEditingProduct(null);
+                      productForm.reset();
+                      setIsProductDialogOpen(true);
+                    }}
+                    className="bg-gradient-to-r from-blue-500 to-indigo-500 hover:from-blue-600 hover:to-indigo-600 text-white border-0 px-6 py-3 font-semibold"
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    Add Product
+                  </Button>
+                </DialogTrigger>
+              </Dialog>
+              <Button 
+                onClick={() => navigate("/")} 
+                variant="outline"
+                className="flex items-center gap-2 px-6 py-2.5 bg-white/80 hover:bg-white border-gray-200 transition-all duration-200"
+              >
+                Back to Site
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <div className="max-w-7xl mx-auto px-6 lg:px-8 py-10">
+        
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-10" defaultValue="products">
+          <TabsList className="grid grid-cols-5 bg-white/60 backdrop-blur-sm border-white/20 shadow-lg rounded-2xl p-2">
+            <TabsTrigger 
+              value="dashboard" 
+              className="flex items-center gap-2 rounded-xl font-semibold data-[state=active]:bg-gradient-to-r data-[state=active]:from-blue-500 data-[state=active]:to-indigo-500 data-[state=active]:text-white transition-all duration-300"
+            >
+              <Grid className="h-4 w-4" />
+              Dashboard
+            </TabsTrigger>
+            <TabsTrigger 
+              value="products" 
+              className="flex items-center gap-2 rounded-xl font-semibold data-[state=active]:bg-gradient-to-r data-[state=active]:from-blue-500 data-[state=active]:to-indigo-500 data-[state=active]:text-white transition-all duration-300"
+            >
+              <Package className="h-4 w-4" />
+              Products
+            </TabsTrigger>
+            <TabsTrigger 
+              value="categories" 
+              className="flex items-center gap-2 rounded-xl font-semibold data-[state=active]:bg-gradient-to-r data-[state=active]:from-blue-500 data-[state=active]:to-indigo-500 data-[state=active]:text-white transition-all duration-300"
+            >
+              <Tag className="h-4 w-4" />
+              Categories
+            </TabsTrigger>
+            <TabsTrigger 
+              value="orders" 
+              className="flex items-center gap-2 rounded-xl font-semibold data-[state=active]:bg-gradient-to-r data-[state=active]:from-blue-500 data-[state=active]:to-indigo-500 data-[state=active]:text-white transition-all duration-300"
+            >
+              <ShoppingBag className="h-4 w-4" />
+              Orders
+            </TabsTrigger>
+            <TabsTrigger 
+              value="users" 
+              className="flex items-center gap-2 rounded-xl font-semibold data-[state=active]:bg-gradient-to-r data-[state=active]:from-blue-500 data-[state=active]:to-indigo-500 data-[state=active]:text-white transition-all duration-300"
+            >
+              <Users className="h-4 w-4" />
+              Users
+            </TabsTrigger>
+          </TabsList>
+          
+          {/* Enhanced Dashboard Overview */}
+          <TabsContent value="dashboard" className="space-y-10">
+            <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-4">
+              <Card className="group hover:shadow-2xl transition-all duration-300 bg-white/70 backdrop-blur-sm border-white/20 hover:bg-white/80">
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
+                  <CardTitle className="text-sm font-semibold text-gray-600 uppercase tracking-wide">Products</CardTitle>
+                  <div className="w-12 h-12 bg-gradient-to-r from-blue-500 to-indigo-500 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform duration-300">
+                    <Package className="h-6 w-6 text-white" />
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <div className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">{products?.length || 0}</div>
+                  <p className="text-sm text-gray-600 font-medium mt-1">
+                    {products?.filter(p => p.inStock).length || 0} in stock
+                  </p>
+                </CardContent>
+              </Card>
+              
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                  <CardTitle className="text-sm font-medium">Categories</CardTitle>
+                  <Tag className="h-4 w-4 text-muted-foreground" />
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold">{categories?.length || 0}</div>
+                  <p className="text-xs text-muted-foreground">
+                    Product organization
+                  </p>
+                </CardContent>
+              </Card>
+              
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                  <CardTitle className="text-sm font-medium">Orders</CardTitle>
+                  <ShoppingBag className="h-4 w-4 text-muted-foreground" />
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold">{orders?.length || 0}</div>
+                  <p className="text-xs text-muted-foreground">
+                    {orders?.filter(o => o.status === 'pending').length || 0} pending
+                  </p>
+                </CardContent>
+              </Card>
+              
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                  <CardTitle className="text-sm font-medium">Users</CardTitle>
+                  <Users className="h-4 w-4 text-muted-foreground" />
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold">{users?.length || 0}</div>
+                  <p className="text-xs text-muted-foreground">
+                    Registered accounts
+                  </p>
+                </CardContent>
+              </Card>
+            </div>
+            
+            <div className="grid gap-6 md:grid-cols-2">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Recent Orders</CardTitle>
+                  <CardDescription>
+                    Latest customer orders
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {isLoadingOrders ? (
+                    <p>Loading orders...</p>
+                  ) : orders && orders.length > 0 ? (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Order ID</TableHead>
+                          <TableHead>Date</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead className="text-right">Amount</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {orders.slice(0, 5).map((order) => (
+                          <TableRow key={order.id}>
+                            <TableCell>#{order.id}</TableCell>
+                            <TableCell>{formatDate(order.createdAt)}</TableCell>
+                            <TableCell>
+                              <span className={`px-2 py-1 rounded-full text-xs ${
+                                order.status === 'delivered' ? 'bg-green-100 text-green-800' :
+                                order.status === 'shipped' ? 'bg-blue-100 text-blue-800' :
+                                order.status === 'processing' ? 'bg-yellow-100 text-yellow-800' :
+                                'bg-gray-100 text-gray-800'
+                              }`}>
+                                {order.status.charAt(0).toUpperCase() + order.status.slice(1)}
+                              </span>
+                            </TableCell>
+                            <TableCell className="text-right">{formatCurrency(order.total)}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  ) : (
+                    <p className="text-center text-muted-foreground py-4">No orders found</p>
+                  )}
+                </CardContent>
+              </Card>
+              
+              <Card className="bg-white/70 backdrop-blur-sm border-white/20 shadow-lg hover:shadow-2xl transition-all duration-300">
+                <CardHeader className="flex flex-row items-center justify-between border-b border-gray-100/50 pb-6">
+                  <div className="space-y-1">
+                    <CardTitle className="text-xl font-bold text-gray-900">Popular Products</CardTitle>
+                    <CardDescription className="text-gray-600 font-medium">Top selling items</CardDescription>
+                  </div>
+                  <div className="w-12 h-12 bg-gradient-to-r from-green-500 to-emerald-500 rounded-xl flex items-center justify-center">
+                    <BarChart3 className="h-6 w-6 text-white" />
+                  </div>
+                </CardHeader>
+                <CardContent className="pt-6">
+                  {isLoadingProducts ? (
+                    <p>Loading products...</p>
+                  ) : products && products.length > 0 ? (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Product</TableHead>
+                          <TableHead>Category</TableHead>
+                          <TableHead>Rating</TableHead>
+                          <TableHead className="text-right">Price</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {products
+                          .filter(p => p.rating >= 4)
+                          .sort((a, b) => b.rating - a.rating)
+                          .slice(0, 5)
+                          .map((product) => (
+                            <TableRow key={product.id}>
+                              <TableCell className="font-medium">{product.name}</TableCell>
+                              <TableCell>{getCategoryName(product.categoryId)}</TableCell>
+                              <TableCell>
+                                {product.rating} ({product.reviewCount})
+                              </TableCell>
+                              <TableCell className="text-right">{formatCurrency(product.price)}</TableCell>
+                            </TableRow>
+                          ))}
+                      </TableBody>
+                    </Table>
+                  ) : (
+                    <p className="text-center text-muted-foreground py-4">No products found</p>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Charts Section */}
+            <div className="space-y-6">
+              <h3 className="text-lg font-medium">Analytics & Performance</h3>
+              
+              {/* Sales Overview Chart */}
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between">
+                  <div>
+                    <CardTitle>Sales Overview</CardTitle>
+                    <CardDescription>Monthly sales performance</CardDescription>
+                  </div>
+                  <LineChart className="h-4 w-4 text-muted-foreground" />
+                </CardHeader>
+                <CardContent className="pt-4">
+                  <div className={`h-[300px] dashboard-chart ${isChartVisible ? 'visible' : ''}`}>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart
+                        data={salesData}
+                        margin={{
+                          top: 10,
+                          right: 30,
+                          left: 0,
+                          bottom: 0,
+                        }}
+                      >
+                        <defs>
+                          <linearGradient id="salesGradient" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.8}/>
+                            <stop offset="95%" stopColor="#3b82f6" stopOpacity={0.1}/>
+                          </linearGradient>
+                          <linearGradient id="ordersGradient" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#f97316" stopOpacity={0.8}/>
+                            <stop offset="95%" stopColor="#f97316" stopOpacity={0.1}/>
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" />
+                        <XAxis dataKey="name" />
+                        <YAxis />
+                        <Tooltip 
+                          contentStyle={{ backgroundColor: 'white', borderRadius: '8px', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
+                          formatter={(value: number) => [`$${value}`, 'Sales']}
+                          animationDuration={300}
+                        />
+                        <Area
+                          type="monotone"
+                          dataKey="sales"
+                          stroke="#3b82f6"
+                          fill="url(#salesGradient)"
+                          strokeWidth={2}
+                          activeDot={{ r: 6 }}
+                          isAnimationActive={true}
+                          animationBegin={0}
+                          animationDuration={1500}
+                          animationEasing="ease-out"
+                        />
+                        <Area
+                          type="monotone"
+                          dataKey="orders"
+                          stroke="#f97316"
+                          fill="url(#ordersGradient)"
+                          strokeWidth={2}
+                          activeDot={{ r: 6 }}
+                          isAnimationActive={true}
+                          animationBegin={300}
+                          animationDuration={1500}
+                          animationEasing="ease-out"
+                        />
+                        <Legend iconType="circle" />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                </CardContent>
+              </Card>
+              
+              {/* Product Performance and Category Distribution */}
+              <div className="grid gap-6 md:grid-cols-2">
+                {/* Product Performance Chart */}
+                <Card>
+                  <CardHeader className="flex flex-row items-center justify-between">
+                    <div>
+                      <CardTitle>Product Performance</CardTitle>
+                      <CardDescription>Top selling products by sales</CardDescription>
+                    </div>
+                    <BarChart3 className="h-4 w-4 text-muted-foreground" />
+                  </CardHeader>
+                  <CardContent className="pt-4">
+                    <div className={`h-[300px] dashboard-chart ${isChartVisible ? 'visible' : ''}`}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart
+                          layout="vertical"
+                          data={productPerformanceData}
+                          margin={{
+                            top: 5,
+                            right: 30,
+                            left: 20,
+                            bottom: 5,
+                          }}
+                        >
+                          <defs>
+                            <linearGradient id="barGradient" x1="0" y1="0" x2="1" y2="0">
+                              <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.8}/>
+                              <stop offset="100%" stopColor="#60a5fa" stopOpacity={0.8}/>
+                            </linearGradient>
+                          </defs>
+                          <CartesianGrid strokeDasharray="3 3" />
+                          <XAxis type="number" />
+                          <YAxis dataKey="name" type="category" width={100} />
+                          <Tooltip
+                            contentStyle={{ backgroundColor: 'white', borderRadius: '8px', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
+                            formatter={(value: number) => [`${value} units`, 'Sales']}
+                            animationDuration={300}
+                          />
+                          <Bar 
+                            dataKey="sales" 
+                            fill="url(#barGradient)" 
+                            radius={[0, 4, 4, 0]}
+                            isAnimationActive={true}
+                            animationBegin={0}
+                            animationDuration={2000}
+                            animationEasing="ease-in-out"
+                          >
+                            {productPerformanceData.map((entry, index) => (
+                              <Cell 
+                                key={`cell-${index}`} 
+                                fillOpacity={1 - index * 0.15}
+                                strokeWidth={index === 0 ? 2 : 1}
+                              />
+                            ))}
+                          </Bar>
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </CardContent>
+                </Card>
+                
+                {/* Category Distribution Chart */}
+                <Card>
+                  <CardHeader className="flex flex-row items-center justify-between">
+                    <div>
+                      <CardTitle>Category Distribution</CardTitle>
+                      <CardDescription>Sales by product category</CardDescription>
+                    </div>
+                    <PieChart className="h-4 w-4 text-muted-foreground" />
+                  </CardHeader>
+                  <CardContent className="pt-4">
+                    <div className={`h-[300px] flex items-center justify-center dashboard-chart ${isChartVisible ? 'visible' : ''}`}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <RechartsPieChart>
+                          <defs>
+                            {COLORS.map((color, index) => (
+                              <filter key={`shadow-${index}`} id={`shadow-${index}`} x="-10%" y="-10%" width="120%" height="120%">
+                                <feDropShadow dx="0" dy="0" stdDeviation="3" floodColor={color} floodOpacity="0.3"/>
+                              </filter>
+                            ))}
+                          </defs>
+                          <Pie
+                            data={categoryDistributionData}
+                            cx="50%"
+                            cy="50%"
+                            labelLine={false}
+                            outerRadius={120}
+                            fill="#8884d8"
+                            dataKey="value"
+                            label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                            paddingAngle={2}
+                            isAnimationActive={true}
+                            animationBegin={0}
+                            animationDuration={2000}
+                            animationEasing="ease-out"
+                          >
+                            {categoryDistributionData.map((entry, index) => (
+                              <Cell 
+                                key={`cell-${index}`} 
+                                fill={COLORS[index % COLORS.length]} 
+                                stroke={COLORS[index % COLORS.length]}
+                                filter={`url(#shadow-${index})`}
+                                style={{
+                                  filter: `drop-shadow(0px 0px 3px ${COLORS[index % COLORS.length]}33)`
+                                }}
+                              />
+                            ))}
+                          </Pie>
+                          <Tooltip
+                            contentStyle={{ backgroundColor: 'white', borderRadius: '8px', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
+                            formatter={(value: number) => [`${value} units`, 'Sales']}
+                            animationDuration={300}
+                          />
+                          <Legend 
+                            iconType="circle"
+                            layout="horizontal"
+                            verticalAlign="bottom"
+                            align="center"
+                          />
+                        </RechartsPieChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            </div>
+          </TabsContent>
+          
+          {/* Enhanced Products Tab */}
+          <TabsContent value="products" className="space-y-8">
+            <div className="flex justify-between items-center bg-white/60 backdrop-blur-sm rounded-2xl p-6 border border-white/20">
+              <div className="relative w-80">
+                <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+                <Input
+                  placeholder="Search products..."
+                  className="pl-12 h-12 border-gray-200/50 bg-white/80 focus:bg-white transition-all duration-200"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
+            </div>
+            
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+              {displayedProducts.map((product) => (
+                <Card key={product.id} className="group hover:shadow-xl transition-all duration-300 bg-white/80 backdrop-blur-sm border-white/20 hover:bg-white/90">
+                  <CardContent className="p-6">
+                    <div className="flex items-center justify-between mb-4">
+                      <Badge variant={product.inStock ? "secondary" : "destructive"}>
+                        {product.inStock ? "In Stock" : "Out of Stock"}
+                      </Badge>
+                      <div className="flex gap-2">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setEditingProduct(product);
+                            productForm.reset({
+                              name: product.name,
+                              description: product.description,
+                              price: product.price.toString(),
+                              compareAtPrice: product.compareAtPrice?.toString() || "",
+                              image: product.image || "",
+                              categoryId: product.categoryId,
+                              inStock: product.inStock,
+                              rating: product.rating.toString(),
+                              reviewCount: product.reviewCount.toString(),
+                              isFeatured: product.isFeatured,
+                              specifications: JSON.stringify(product.specifications || {}, null, 2)
+                            });
+                            setIsProductDialogOpen(true);
+                          }}
+                          className="hover:bg-blue-50 hover:text-blue-600"
+                        >
+                          <Edit className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleDeleteProduct(product.id)}
+                          className="hover:bg-red-50 hover:text-red-600"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+                    
+                    <div className="text-lg font-semibold text-gray-900 mb-2 line-clamp-2">
+                      {product.name}
+                    </div>
+                    <div className="text-sm text-gray-600 mb-3 line-clamp-2">
+                      {product.description}
+                    </div>
+                    
+                    <div className="flex items-center justify-between">
+                      <div className="text-2xl font-bold text-blue-600">
+                        ৳{product.price.toLocaleString()}
+                      </div>
+                      <div className="flex items-center gap-1 text-sm text-gray-500">
+                        <Star className="h-4 w-4 fill-yellow-400 text-yellow-400" />
+                        <span>{product.rating}</span>
+                        <span>({product.reviewCount})</span>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+            
+            <div className="bg-white/60 backdrop-blur-sm rounded-2xl border border-white/20 overflow-hidden shadow-lg">
+              <Table>
+                <TableHeader>
+                  <TableRow className="border-b border-gray-100/50">
+                    <TableHead className="font-semibold text-gray-700 py-4">Name</TableHead>
+                    <TableHead className="font-semibold text-gray-700">Category</TableHead>
+                    <TableHead className="font-semibold text-gray-700">Price</TableHead>
+                    <TableHead className="font-semibold text-gray-700">Stock</TableHead>
+                    <TableHead className="font-semibold text-gray-700">Flags</TableHead>
+                    <TableHead className="font-semibold text-gray-700 w-[100px]">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {isLoadingProducts ? (
+                    <TableRow>
+                      <TableCell colSpan={6} className="text-center py-8">
+                        <div className="flex items-center justify-center gap-2">
+                          <Loader2 className="h-5 w-5 animate-spin text-blue-500" />
+                          <span className="text-gray-600">Loading products...</span>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ) : displayedProducts && displayedProducts.length > 0 ? (
+                    displayedProducts.map((product) => (
+                      <TableRow key={product.id} className="hover:bg-gray-50/50 transition-colors duration-200">
+                        <TableCell className="font-medium py-4">
+                          <div className="flex items-center gap-3">
+                            {product.image ? (
+                              <div className="relative h-12 w-12 flex-shrink-0 overflow-hidden rounded-lg border border-gray-200">
+                                <img
+                                  src={product.image}
+                                  alt={product.name}
+                                  className="h-full w-full object-cover"
+                                />
+                              </div>
+                            ) : (
+                              <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-lg bg-gray-100 border border-gray-200">
+                                <Package className="h-6 w-6 text-gray-400" />
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <div className="text-sm font-semibold text-gray-900 line-clamp-1">
+                                {product.name}
+                              </div>
+                              <div className="text-xs text-gray-500 line-clamp-1">
+                                ID: {product.id}
+                              </div>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-sm text-gray-600">
+                          {categories?.find(c => c.id === product.categoryId)?.name || "Uncategorized"}
+                        </TableCell>
+                        <TableCell className="font-semibold">
+                          <div className="text-lg text-blue-600">৳{product.price.toLocaleString()}</div>
+                          {product.compareAtPrice && (
+                            <div className="text-xs text-gray-400 line-through">
+                              ৳{product.compareAtPrice.toLocaleString()}
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <span className={`inline-flex px-2 py-1 rounded-full text-xs font-medium ${
+                            product.inStock 
+                              ? 'bg-green-100 text-green-800' 
+                              : 'bg-red-100 text-red-800'
+                          }`}>
+                            {product.inStock ? 'In Stock' : 'Out of Stock'}
+                          </span>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex flex-wrap gap-1">
+                            {product.isFeatured && (
+                              <span className="inline-flex px-2 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+                                Featured
+                              </span>
+                            )}
+                            {product.compareAtPrice && product.compareAtPrice > product.price && (
+                              <span className="inline-flex px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
+                                Sale
+                              </span>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex space-x-2">
+                            <Button 
+                              variant="ghost" 
+                              size="icon"
+                              onClick={() => {
+                                setEditingProduct(product);
+                                setIsProductDialogOpen(true);
+                              }}
+                            >
+                              <Edit className="h-4 w-4" />
+                            </Button>
+                            <Dialog
+                              open={deleteConfirmId === product.id}
+                              onOpenChange={(open) => !open && setDeleteConfirmId(null)}
+                            >
+                              <DialogTrigger asChild>
+                                <Button 
+                                  variant="ghost" 
+                                  size="icon"
+                                  onClick={() => setDeleteConfirmId(product.id)}
+                                >
+                                  <Trash2 className="h-4 w-4 text-red-500" />
+                                </Button>
+                              </DialogTrigger>
+                              <DialogContent>
+                                <DialogHeader>
+                                  <DialogTitle>Delete Product</DialogTitle>
+                                  <DialogDescription>
+                                    Are you sure you want to delete "{product.name}"? This action cannot be undone.
+                                  </DialogDescription>
+                                </DialogHeader>
+                                <DialogFooter>
+                                  <Button
+                                    variant="outline"
+                                    onClick={() => setDeleteConfirmId(null)}
+                                  >
+                                    Cancel
+                                  </Button>
+                                  <Button
+                                    variant="destructive"
+                                    onClick={() => handleDeleteProduct(product.id)}
+                                    disabled={deleteProductMutation.isPending}
+                                  >
+                                    {deleteProductMutation.isPending ? "Deleting..." : "Delete"}
+                                  </Button>
+                                </DialogFooter>
+                              </DialogContent>
+                            </Dialog>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  ) : (
+                    <TableRow>
+                      <TableCell colSpan={6} className="text-center py-4">
+                        {searchQuery ? "No products found matching your search" : "No products found"}
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+
+          </TabsContent>
+
+          {/* Categories Tab */
+            <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-hidden flex flex-col">
+              <DialogHeader className="flex-shrink-0">
+                <DialogTitle>{editingProduct ? "Edit Product" : "Add New Product"}</DialogTitle>
+                <DialogDescription>
+                  Fill in the product details below and save when you're done.
+                </DialogDescription>
+              </DialogHeader>
+                    
+              <div className="flex-1 overflow-y-auto pr-2">
+                <Form {...productForm}>
+                  <form onSubmit={productForm.handleSubmit(onProductSubmit)} className="space-y-4">
+                      <div className="grid grid-cols-2 gap-4">
+                        <FormField
+                          control={productForm.control}
+                          name="name"
+                          render={({ field }) => (
+                            <FormItem className="col-span-2">
+                              <FormLabel>Product Name</FormLabel>
+                              <FormControl>
+                                <Input 
+                                  {...field}
+                                  onChange={(e) => handleNameChange(e, 'product')}
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        
+                        <FormField
+                          control={productForm.control}
+                          name="slug"
+                          render={({ field }) => (
+                            <FormItem className="col-span-2">
+                              <FormLabel>Slug</FormLabel>
+                              <FormControl>
+                                <Input {...field} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        
+                        <FormField
+                          control={productForm.control}
+                          name="description"
+                          render={({ field }) => (
+                            <FormItem className="col-span-2">
+                              <FormLabel>Description</FormLabel>
+                              <FormControl>
+                                <Textarea 
+                                  {...field}
+                                  placeholder="Product description..."
+                                  rows={3}
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        
+                        <FormField
+                          control={productForm.control}
+                          name="price"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Price</FormLabel>
+                              <FormControl>
+                                <Input 
+                                  {...field}
+                                  type="number"
+                                  step="0.01"
+                                  min="0"
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        
+                        <FormField
+                          control={productForm.control}
+                          name="compareAtPrice"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Compare At Price</FormLabel>
+                              <FormControl>
+                                <Input 
+                                  {...field}
+                                  type="number"
+                                  step="0.01"
+                                  min="0"
+                                  value={field.value === null ? '' : field.value}
+                                  onChange={(e) => field.onChange(e.target.value === '' ? null : e.target.value)}
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        
+                        <FormField
+                          control={productForm.control}
+                          name="image"
+                          render={({ field }) => (
+                            <FormItem className="col-span-2">
+                              <FormLabel>Image URL</FormLabel>
+                              <FormControl>
+                                <Input {...field} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        
+                        <FormField
+                          control={productForm.control}
+                          name="categoryId"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Category</FormLabel>
+                              <Select 
+                                onValueChange={(value) => field.onChange(value === 'none' ? null : parseInt(value))}
+                                value={field.value === null ? 'none' : field.value.toString()}
+                              >
+                                <FormControl>
+                                  <SelectTrigger>
+                                    <SelectValue placeholder="Select category" />
+                                  </SelectTrigger>
+                                </FormControl>
+                                <SelectContent>
+                                  <SelectItem value="none">Select category</SelectItem>
+                                  {categories?.map((category) => (
+                                    <SelectItem key={category.id} value={category.id.toString()}>
+                                      {category.name}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        
+                        <FormField
+                          control={productForm.control}
+                          name="rating"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Rating (0-5)</FormLabel>
+                              <FormControl>
+                                <Input 
+                                  {...field}
+                                  type="number"
+                                  step="0.1"
+                                  min="0"
+                                  max="5"
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        
+                        <FormField
+                          control={productForm.control}
+                          name="reviewCount"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Review Count</FormLabel>
+                              <FormControl>
+                                <Input 
+                                  {...field}
+                                  type="number"
+                                  min="0"
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        
+                        <div className="col-span-2 flex flex-wrap gap-x-6 gap-y-2">
+                          <FormField
+                            control={productForm.control}
+                            name="inStock"
+                            render={({ field }) => (
+                              <FormItem className="flex flex-row items-center space-x-2 space-y-0">
+                                <FormControl>
+                                  <Checkbox
+                                    checked={field.value}
+                                    onCheckedChange={field.onChange}
+                                  />
+                                </FormControl>
+                                <FormLabel className="font-normal">In Stock</FormLabel>
+                              </FormItem>
+                            )}
+                          />
+                          
+                          <FormField
+                            control={productForm.control}
+                            name="isFeatured"
+                            render={({ field }) => (
+                              <FormItem className="flex flex-row items-center space-x-2 space-y-0">
+                                <FormControl>
+                                  <Checkbox
+                                    checked={field.value}
+                                    onCheckedChange={field.onChange}
+                                  />
+                                </FormControl>
+                                <FormLabel className="font-normal">Featured</FormLabel>
+                              </FormItem>
+                            )}
+                          />
+                          
+                          <FormField
+                            control={productForm.control}
+                            name="isNew"
+                            render={({ field }) => (
+                              <FormItem className="flex flex-row items-center space-x-2 space-y-0">
+                                <FormControl>
+                                  <Checkbox
+                                    checked={field.value}
+                                    onCheckedChange={field.onChange}
+                                  />
+                                </FormControl>
+                                <FormLabel className="font-normal">New</FormLabel>
+                              </FormItem>
+                            )}
+                          />
+                          
+                          <FormField
+                            control={productForm.control}
+                            name="isSale"
+                            render={({ field }) => (
+                              <FormItem className="flex flex-row items-center space-x-2 space-y-0">
+                                <FormControl>
+                                  <Checkbox
+                                    checked={field.value}
+                                    onCheckedChange={field.onChange}
+                                  />
+                                </FormControl>
+                                <FormLabel className="font-normal">Sale</FormLabel>
+                              </FormItem>
+                            )}
+                          />
+                        </div>
+                      </div>
+                      
+                      <div className="flex-shrink-0 pt-4 border-t mt-4">
+                        <DialogFooter>
+                          <Button type="submit" disabled={productMutation.isPending}>
+                            {productMutation.isPending ? (
+                              <>Loading...</>
+                            ) : (
+                              <>{editingProduct ? "Update" : "Create"} Product</>
+                            )}
+                          </Button>
+                        </DialogFooter>
+                      </div>
+                    </form>
+                  </Form>
+                </div>
+              </DialogContent>
+            </Dialog>
+          </TabsContent>
+          
+          {/* Categories Tab */}
+          <TabsContent value="categories" className="space-y-6">
+            <div className="flex justify-between items-center">
+              <h3 className="text-lg font-medium">Manage Categories</h3>
+              <Dialog open={isCategoryDialogOpen} onOpenChange={setIsCategoryDialogOpen}>
+                <DialogTrigger asChild>
+                  <Button
+                    onClick={() => {
+                      setEditingCategory(null);
+                      categoryForm.reset();
+                      setIsCategoryDialogOpen(true);
+                    }}
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    Add Category
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="sm:max-w-md max-h-[90vh] overflow-hidden flex flex-col">
+                  <DialogHeader className="flex-shrink-0">
+                    <DialogTitle>{editingCategory ? "Edit Category" : "Add New Category"}</DialogTitle>
+                    <DialogDescription>
+                      Fill in the category details below and save when you're done.
+                    </DialogDescription>
+                  </DialogHeader>
+                  
+                  <div className="flex-1 overflow-y-auto pr-2">
+                    <Form {...categoryForm}>
+                      <form onSubmit={categoryForm.handleSubmit(onCategorySubmit)} className="space-y-4">
+                      <FormField
+                        control={categoryForm.control}
+                        name="name"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Category Name</FormLabel>
+                            <FormControl>
+                              <Input 
+                                {...field}
+                                onChange={(e) => handleNameChange(e, 'category')}
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      
+                      <FormField
+                        control={categoryForm.control}
+                        name="slug"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Slug</FormLabel>
+                            <FormControl>
+                              <Input {...field} />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      
+                      <FormField
+                        control={categoryForm.control}
+                        name="image"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Image URL</FormLabel>
+                            <FormControl>
+                              <Input {...field} />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      
+                      <div className="flex-shrink-0 pt-4 border-t mt-4">
+                        <DialogFooter>
+                          <Button type="submit" disabled={categoryMutation.isPending}>
+                            {categoryMutation.isPending ? (
+                              <>Loading...</>
+                            ) : (
+                              <>{editingCategory ? "Update" : "Create"} Category</>
+                            )}
+                          </Button>
+                        </DialogFooter>
+                      </div>
+                    </form>
+                  </Form>
+                  </div>
+                </DialogContent>
+              </Dialog>
+            </div>
+            
+            <div className="rounded-md border overflow-hidden">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Slug</TableHead>
+                    <TableHead>Products</TableHead>
+                    <TableHead className="w-[100px]">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {isLoadingCategories ? (
+                    <TableRow>
+                      <TableCell colSpan={4} className="text-center py-4">Loading categories...</TableCell>
+                    </TableRow>
+                  ) : categories && categories.length > 0 ? (
+                    categories.map((category) => (
+                      <TableRow key={category.id}>
+                        <TableCell className="font-medium">
+                          <div className="flex items-center gap-2">
+                            {category.image ? (
+                              <div className="relative h-10 w-10 flex-shrink-0 overflow-hidden rounded-md">
+                                <img
+                                  src={category.image}
+                                  alt={category.name}
+                                  className="h-full w-full object-cover"
+                                />
+                              </div>
+                            ) : (
+                              <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-md bg-gray-100">
+                                <Tag className="h-6 w-6 text-gray-400" />
+                              </div>
+                            )}
+                            <span>{category.name}</span>
+                          </div>
+                        </TableCell>
+                        <TableCell>{category.slug}</TableCell>
+                        <TableCell>
+                          {products?.filter(p => p.categoryId === category.id).length || 0} products
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex space-x-2">
+                            <Button 
+                              variant="ghost" 
+                              size="icon"
+                              onClick={() => {
+                                setEditingCategory(category);
+                                setIsCategoryDialogOpen(true);
+                              }}
+                            >
+                              <Edit className="h-4 w-4" />
+                            </Button>
+                            <Dialog
+                              open={deleteConfirmId === category.id}
+                              onOpenChange={(open) => !open && setDeleteConfirmId(null)}
+                            >
+                              <DialogTrigger asChild>
+                                <Button 
+                                  variant="ghost" 
+                                  size="icon"
+                                  onClick={() => setDeleteConfirmId(category.id)}
+                                >
+                                  <Trash2 className="h-4 w-4 text-red-500" />
+                                </Button>
+                              </DialogTrigger>
+                              <DialogContent>
+                                <DialogHeader>
+                                  <DialogTitle>Delete Category</DialogTitle>
+                                  <DialogDescription>
+                                    Are you sure you want to delete the category "{category.name}"? This action cannot be undone.
+                                  </DialogDescription>
+                                </DialogHeader>
+                                <DialogFooter>
+                                  <Button
+                                    variant="outline"
+                                    onClick={() => setDeleteConfirmId(null)}
+                                  >
+                                    Cancel
+                                  </Button>
+                                  <Button
+                                    variant="destructive"
+                                    onClick={() => deleteCategoryMutation.mutate(category.id)}
+                                    disabled={deleteCategoryMutation.isPending}
+                                  >
+                                    {deleteCategoryMutation.isPending ? "Deleting..." : "Delete"}
+                                  </Button>
+                                </DialogFooter>
+                              </DialogContent>
+                            </Dialog>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  ) : (
+                    <TableRow>
+                      <TableCell colSpan={4} className="text-center py-4">No categories found</TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          </TabsContent>
+          
+          {/* Orders Tab */}
+          <TabsContent value="orders" className="space-y-6">
+            <div className="rounded-md border overflow-hidden">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Order ID</TableHead>
+                    <TableHead>Customer</TableHead>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Shipping</TableHead>
+                    <TableHead>Payment</TableHead>
+                    <TableHead className="text-right">Total</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {isLoadingOrders ? (
+                    <TableRow>
+                      <TableCell colSpan={7} className="text-center py-4">Loading orders...</TableCell>
+                    </TableRow>
+                  ) : orders && orders.length > 0 ? (
+                    orders.map((order) => (
+                      <TableRow key={order.id}>
+                        <TableCell className="font-medium">#{order.id}</TableCell>
+                        <TableCell>User #{order.userId}</TableCell>
+                        <TableCell>{formatDate(order.createdAt)}</TableCell>
+                        <TableCell>
+                          <span className={`px-2 py-1 rounded-full text-xs ${
+                            order.status === 'delivered' ? 'bg-green-100 text-green-800' :
+                            order.status === 'shipped' ? 'bg-blue-100 text-blue-800' :
+                            order.status === 'processing' ? 'bg-yellow-100 text-yellow-800' :
+                            'bg-gray-100 text-gray-800'
+                          }`}>
+                            {order.status.charAt(0).toUpperCase() + order.status.slice(1)}
+                          </span>
+                        </TableCell>
+                        <TableCell>{order.shipping || "Standard"}</TableCell>
+                        <TableCell>{order.payment || "Card"}</TableCell>
+                        <TableCell className="text-right">{formatCurrency(order.total)}</TableCell>
+                      </TableRow>
+                    ))
+                  ) : (
+                    <TableRow>
+                      <TableCell colSpan={7} className="text-center py-4">No orders found</TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          </TabsContent>
+          
+          {/* Users Tab */}
+          <TabsContent value="users" className="space-y-6">
+            <div className="rounded-md border overflow-hidden">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>User ID</TableHead>
+                    <TableHead>Username</TableHead>
+                    <TableHead>Email</TableHead>
+                    <TableHead>Full Name</TableHead>
+                    <TableHead>Location</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {isLoadingUsers ? (
+                    <TableRow>
+                      <TableCell colSpan={5} className="text-center py-4">Loading users...</TableCell>
+                    </TableRow>
+                  ) : users && users.length > 0 ? (
+                    users.map((user) => (
+                      <TableRow key={user.id}>
+                        <TableCell className="font-medium">#{user.id}</TableCell>
+                        <TableCell>{user.username}</TableCell>
+                        <TableCell>{user.email}</TableCell>
+                        <TableCell>
+                          {user.firstName ? `${user.firstName} ${user.lastName || ''}` : 'N/A'}
+                        </TableCell>
+                        <TableCell>
+                          {user.city ? `${user.city}, ${user.state || ''}` : 'N/A'}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  ) : (
+                    <TableRow>
+                      <TableCell colSpan={5} className="text-center py-4">No users found</TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          </TabsContent>
+        </Tabs>
+      </div>
+    </div>
+  );
+}

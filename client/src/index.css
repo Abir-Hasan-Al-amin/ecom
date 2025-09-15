@@ -1,0 +1,424 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* High-Resolution Image Optimization */
+img {
+  image-rendering: -webkit-optimize-contrast;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+  -webkit-backface-visibility: hidden;
+  -moz-backface-visibility: hidden;
+  -ms-backface-visibility: hidden;
+  backface-visibility: hidden;
+  -webkit-transform: translateZ(0);
+  -moz-transform: translateZ(0);
+  -ms-transform: translateZ(0);
+  transform: translateZ(0);
+}
+
+/* Specific optimization for category and product images */
+.category-image,
+.product-image,
+.admin-product-image {
+  image-rendering: -webkit-optimize-contrast;
+  image-rendering: crisp-edges;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transform: translateZ(0);
+  will-change: transform;
+}
+
+/* Product Image Hover Zoom Effects - Pickaboo.com Inspired */
+.product-card:hover .admin-product-image,
+.product-card:hover .product-image,
+.image-gallery-item:hover img,
+.thumbnail-image:hover img {
+  transform: scale(1.1);
+  transition: transform 0.5s ease-in-out;
+}
+
+/* Enhanced hover effects for all product image containers */
+.product-image-container {
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.product-image-container img {
+  transition: transform 0.5s ease-in-out;
+}
+
+.product-image-container:hover img {
+  transform: scale(1.1);
+}
+
+/* Specific hover zoom for gallery images */
+.gallery-main-image:hover {
+  transform: scale(1.1);
+  transition: transform 0.5s ease-in-out;
+  cursor: zoom-in;
+}
+
+/* Thumbnail hover effects */
+.gallery-thumbnail:hover {
+  transform: scale(1.05);
+  transition: transform 0.3s ease-in-out;
+}
+
+/* Fix blurry images on high-DPI displays */
+@media (-webkit-min-device-pixel-ratio: 2), (min-resolution: 192dpi) {
+  img {
+    image-rendering: -webkit-optimize-contrast;
+    image-rendering: optimize-contrast;
+    -ms-interpolation-mode: nearest-neighbor;
+  }
+}
+
+/* Interactive Heart Feedback Animations */
+@keyframes float-up {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    opacity: 0.8;
+    transform: translateY(-20px) scale(1.2);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-40px) scale(0.8);
+  }
+}
+
+/* HEADER VISIBILITY FIX */
+header {
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+.header-container {
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+/* Force all header elements to be contained */
+.header-container,
+.header-container * {
+  position: relative;
+  z-index: inherit;
+}
+
+/* Nuclear containment for product cards */
+.product-card {
+  position: relative;
+  z-index: 1 !important;
+  isolation: isolate;
+  contain: strict;
+  overflow: hidden;
+  max-height: 500px;
+}
+
+/* Absolutely contain heart buttons */
+.product-card .heart-button {
+  position: absolute !important;
+  z-index: 2 !important;
+  top: 8px !important;
+  right: 8px !important;
+  max-width: 44px !important;
+  max-height: 44px !important;
+  isolation: isolate;
+  contain: strict;
+}
+
+/* Prevent any absolute positioning from escaping */
+.product-card * {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* Create stacking context barriers */
+main {
+  position: relative;
+  z-index: 1;
+  isolation: isolate;
+}
+
+/* Hide any rogue hearts that escape */
+header .heart-button:not(.header-wishlist-button) {
+  display: none !important;
+}
+
+/* NUCLEAR OPTION: Block all hearts in header search area */
+header form *[class*="heart"],
+header .search *[class*="heart"],
+header input *[class*="heart"],
+header button:not(.header-wishlist-button) > svg[class*="lucide-heart"] {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+}
+
+/* Simple heart blocking in header */
+header form .heart-button,
+header input .heart-button,
+header .search .heart-button {
+  display: none !important;
+}
+
+@keyframes heart-bounce {
+  0%, 20%, 50%, 80%, 100% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(-5px);
+  }
+  60% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes heart-pulse {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4);
+  }
+  50% {
+    transform: scale(1.1);
+    box-shadow: 0 0 0 10px rgba(239, 68, 68, 0);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+  }
+}
+
+.heart-bounce {
+  animation: heart-bounce 1s ease;
+}
+
+.heart-pulse {
+  animation: heart-pulse 0.6s ease;
+}
+
+:root {
+  /* Pickaboo color scheme */
+  --background: 0 0% 100%;
+  --foreground: 222 47% 11%;
+  --muted: 210 40% 96.1%;
+  --muted-foreground: 215.4 16.3% 46.9%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 222 47% 11%;
+  --card: 0 0% 100%;
+  --card-foreground: 222 47% 11%;
+  --border: 214.3 31.8% 91.4%;
+  --input: 214.3 31.8% 91.4%;
+  
+  /* Pickaboo blue */
+  --primary: 195 100% 50%;
+  --primary-foreground: 210 40% 98%;
+  
+  /* Yellow for accent/sale buttons */
+  --secondary: 47 100% 50%;
+  --secondary-foreground: 222 47% 11%;
+  
+  /* Light gray for backgrounds */
+  --accent: 210 40% 96.1%;
+  --accent-foreground: 222 47% 11%;
+  
+  /* Red for discounts/alerts */
+  --destructive: 0 100% 50%;
+  --destructive-foreground: 210 40% 98%;
+  
+  --ring: 215 20.2% 65.1%;
+  --radius: 0.3rem;
+}
+
+.dark {
+  --background: 224 71% 4%;
+  --foreground: 213 31% 91%;
+  --muted: 223 47% 11%;
+  --muted-foreground: 215.4 16.3% 56.9%;
+  --popover: 224 71% 4%;
+  --popover-foreground: 215 20.2% 65.1%;
+  --card: 224 71% 4%;
+  --card-foreground: 213 31% 91%;
+  --border: 216 34% 17%;
+  --input: 216 34% 17%;
+  --primary: 195 100% 50%;
+  --primary-foreground: 210 40% 98%;
+  --secondary: 47 100% 50%;
+  --secondary-foreground: 222 47% 11%;
+  --accent: 216 34% 17%;
+  --accent-foreground: 210 40% 98%;
+  --destructive: 0 100% 50%;
+  --destructive-foreground: 210 40% 98%;
+  --ring: 216 34% 17%;
+  --radius: 0.3rem;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply font-sans antialiased bg-background text-foreground;
+  }
+}
+
+/* Pickaboo-specific styles */
+@layer components {
+  .pickaboo-card {
+    @apply rounded-md border overflow-hidden shadow-sm hover:shadow-md transition-shadow duration-200;
+  }
+  
+  .pickaboo-price {
+    @apply text-blue-600 font-bold;
+  }
+  
+  .pickaboo-discount {
+    @apply text-red-500 font-semibold;
+  }
+  
+  .pickaboo-button {
+    @apply bg-blue-600 hover:bg-blue-700 text-white rounded-md transition-colors duration-200;
+  }
+  
+  .pickaboo-section-title {
+    @apply text-lg font-bold pb-2 border-b border-gray-200 mb-4;
+  }
+  
+  .pickaboo-banner {
+    @apply bg-yellow-400 text-blue-900 font-bold;
+  }
+  
+  /* Dashboard Chart Animations */
+  .dashboard-chart {
+    opacity: 0;
+    transform: translateY(10px);
+    transition: opacity 0.5s ease-out, transform 0.5s ease-out;
+  }
+  
+  .dashboard-chart.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  
+  /* Staggered animation delay for multiple charts */
+  .dashboard-chart:nth-child(1) {
+    transition-delay: 0.1s;
+  }
+  
+  .dashboard-chart:nth-child(2) {
+    transition-delay: 0.3s;
+  }
+  
+  .dashboard-chart:nth-child(3) {
+    transition-delay: 0.5s;
+  }
+
+  /* Mobile Responsiveness Enhancements */
+  
+  /* Ensure proper mobile viewport behavior */
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  
+  /* Touch-friendly minimum sizes for mobile */
+  @media (max-width: 768px) {
+    .touch-target {
+      min-width: 44px !important;
+      min-height: 44px !important;
+    }
+    
+    /* Prevent horizontal scroll on mobile */
+    body {
+      overflow-x: hidden;
+    }
+    
+    /* Optimize mobile scrolling */
+    .mobile-scroll {
+      -webkit-overflow-scrolling: touch;
+    }
+    
+    /* Better mobile button padding */
+    button, .btn {
+      min-height: 44px;
+      padding: 12px 16px;
+    }
+    
+    /* Mobile-optimized input fields */
+    input, textarea, select {
+      min-height: 44px;
+      font-size: 16px; /* Prevents zoom on iOS */
+    }
+    
+    /* Prevent mobile bounce scroll */
+    .fixed-scroll {
+      overscroll-behavior: none;
+    }
+  }
+  
+  /* iPhone-specific optimizations */
+  @media (max-width: 414px) {
+    /* Smaller text for very small screens */
+    .responsive-text {
+      font-size: 14px;
+    }
+    
+    /* Compact grid on mobile */
+    .mobile-grid {
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    
+    /* Smaller images on mobile */
+    .mobile-image {
+      height: 120px;
+      object-fit: cover;
+    }
+  }
+  
+  /* Prevent layout shift on mobile */
+  .stable-layout {
+    contain: layout;
+  }
+  
+  /* Safe area for iPhone notches */
+  @supports(padding: max(0px)) {
+    .safe-area-top {
+      padding-top: max(16px, env(safe-area-inset-top));
+    }
+    
+    .safe-area-bottom {
+      padding-bottom: max(16px, env(safe-area-inset-bottom));
+    }
+  }
+  
+  /* Enhanced mobile performance and touch behavior */
+  @media (max-width: 768px) {
+    /* Enhanced tap highlights for better UX */
+    button, .touch-target {
+      -webkit-tap-highlight-color: rgba(59, 130, 246, 0.2);
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    
+    /* Fix mobile keyboard resize issues */
+    input, textarea {
+      -webkit-appearance: none;
+      border-radius: 8px;
+    }
+    
+    /* Improve mobile scroll performance without breaking layout */
+    .mobile-optimized {
+      -webkit-overflow-scrolling: touch;
+      scroll-behavior: smooth;
+    }
+  }
+}
+
