@@ -26,6 +26,7 @@ import MyReviewsPage from "@/pages/my-reviews-page";
 import TrackOrderPage from "@/pages/track-order-page";
 import NotFound from "@/pages/not-found";
 import MainLayout from "@/layouts/MainLayout";
+import PaymentResultPage from "./pages/PaymentResultPage";
 
 function Router() {
   // Track page views automatically
@@ -131,12 +132,15 @@ function Router() {
           />
         )}
       </Route>
-      <ProtectedRoute
-        path="/admin"
-        component={() => (
-          <AdminPage />
+      <Route path="/payment/result/:status">
+        {(params) => (
+          <PaymentResultPage
+            status={params.status as "success" | "fail" | "cancel" | "error"}
+          />
         )}
-      />
+      </Route>
+
+      <ProtectedRoute path="/admin" component={() => <AdminPage />} />
       <Route>
         <MainLayout>
           <NotFound />

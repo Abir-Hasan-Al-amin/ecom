@@ -7,10 +7,11 @@ import { parseNaturalLanguageQuery, rankProducts, generateRecommendations, gener
 import { EnhancedSearchEngine } from "./enhanced-search";
 import { EnhancedSearchEngineV2 } from "./enhanced-search-v2";
 import { ProductBenchmarkEngine } from "./benchmark";
-
+import SSLCommerzPayment from 'sslcommerz-lts';
 import bcrypt from 'bcrypt';
 import os from 'os';
-
+import config from "./routes/config";
+import axios from "axios";
 // Utility function to safely handle null dates
 function safeDate(date: Date | null | string): Date {
   if (!date) return new Date();
@@ -38,11 +39,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     if (process.env.NODE_ENV === 'development') {
       const userAgent = req.headers['user-agent'] || '';
       const referer = req.headers['referer'] || '';
-      
+
       // Check for Mozilla browsers, admin panel requests, or image upload endpoints
       if (userAgent.includes('Mozilla') || referer.includes('/admin') || req.url.includes('/images') || req.url.includes('/api/')) {
         console.log('[DEV-BYPASS] Development mode auto-authentication for protected route');
-        
+
         try {
           const adminUser = await storage.getUserByEmail('admin@example.com');
           if (adminUser) {
@@ -60,12 +61,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     // Production authentication check
     if (!req.isAuthenticated || !req.isAuthenticated()) {
       console.log('[AUTH] Authentication required - user not logged in');
-      return res.status(401).json({ 
+      return res.status(401).json({
         error: "Authentication required",
         message: "Please log in to access this resource"
       });
     }
-    
+
     console.log(`[AUTH] User authenticated: ${req.user?.email || 'unknown'}`);
     next();
   };
@@ -76,11 +77,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     if (process.env.NODE_ENV === 'development') {
       const userAgent = req.headers['user-agent'] || '';
       const referer = req.headers['referer'] || '';
-      
+
       // Check for browser requests or admin panel routes
       if (userAgent.includes('Mozilla') || referer.includes('/admin') || req.url.includes('/admin/')) {
         console.log('[DEV-BYPASS] Development mode auto-authentication for admin route');
-        
+
         try {
           const adminUser = await storage.getUserByEmail('admin@example.com');
           if (adminUser && adminUser.role === 'admin') {
@@ -98,20 +99,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
     // Production authentication checks
     if (!req.isAuthenticated || !req.isAuthenticated()) {
       console.log('[AUTH] Admin authentication required - user not logged in');
-      return res.status(401).json({ 
+      return res.status(401).json({
         error: "Authentication required",
         message: "Please log in to access admin resources"
       });
     }
-    
+
     if (req.user?.role !== 'admin') {
       console.log(`[AUTH] Admin access denied for user: ${req.user?.email || 'unknown'} with role: ${req.user?.role || 'none'}`);
-      return res.status(403).json({ 
+      return res.status(403).json({
         error: "Admin access required",
         message: "Only admin users can access this resource"
       });
     }
-    
+
     console.log(`[AUTH] Admin access granted to: ${req.user.email}`);
     next();
   };
@@ -149,21 +150,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
             .replace(/[\s_-]+/g, '-')
             .replace(/^-+|-+$/g, '');
         }
-        
+
         const created = await storage.createProduct(product);
         createdProducts.push(created);
       }
 
-      res.json({ 
+      res.json({
         message: `Successfully imported ${createdProducts.length} products`,
         products: createdProducts,
         total: createdProducts.length
       });
     } catch (error) {
       console.error("Bulk import error:", error);
-      res.status(400).json({ 
-        error: "Failed to import products", 
-        details: error instanceof Error ? error.message : "Unknown error" 
+      res.status(400).json({
+        error: "Failed to import products",
+        details: error instanceof Error ? error.message : "Unknown error"
       });
     }
   });
@@ -172,7 +173,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/admin/products", requireAdmin, async (req, res) => {
     try {
       console.log('[PRODUCT CREATE] Request body received:', JSON.stringify(req.body, null, 2));
-      
+
       const productSchema = z.object({
         name: z.string().min(1),
         slug: z.string().min(1),
@@ -193,18 +194,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log('[PRODUCT CREATE] Validating against schema...');
       const productData = productSchema.parse(req.body);
       console.log('[PRODUCT CREATE] Validation successful, creating product...');
-      
+
       const product = await storage.createProduct(productData);
       console.log('[PRODUCT CREATE] Product created successfully:', product.id);
-      
+
       res.status(201).json(product);
     } catch (error) {
       console.error("Create product error:", error);
-      
+
       if (error instanceof z.ZodError) {
         console.error("Validation errors:", error.errors);
-        res.status(400).json({ 
-          error: "Validation failed", 
+        res.status(400).json({
+          error: "Validation failed",
           details: error.errors.map(e => `${e.path.join('.')}: ${e.message}`).join(', ')
         });
       } else {
@@ -235,11 +236,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const productData = productSchema.parse(req.body);
       const product = await storage.updateProduct(id, productData);
-      
+
       if (!product) {
         return res.status(404).json({ error: "Product not found" });
       }
-      
+
       res.json(product);
     } catch (error) {
       console.error("Update product error:", error);
@@ -250,39 +251,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.delete("/api/admin/products/:id", requireAdmin, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
-      
+
       console.log(`[API] DELETE request for product ID: ${id}`);
-      
+
       // Validate ID
       if (isNaN(id) || id <= 0) {
         console.log(`[API] Invalid product ID: ${req.params.id}`);
         return res.status(400).json({ error: "Invalid product ID" });
       }
-      
+
       const success = await storage.deleteProduct(id);
-      
+
       if (!success) {
         console.log(`[API] Product not found: ${id}`);
         return res.status(404).json({ error: "Product not found" });
       }
-      
+
       console.log(`[API] Product ${id} deleted successfully`);
-      res.json({ 
+      res.json({
         message: "Product deleted successfully",
         productId: id,
         success: true
       });
     } catch (error) {
       console.error(`[API] Delete product error for ID ${req.params.id}:`, error);
-      
+
       // Check for specific database errors
       if (error instanceof Error && 'code' in error && error.code === '23503') {
-        res.status(409).json({ 
+        res.status(409).json({
           error: "Cannot delete product - it has related data",
           details: 'detail' in error ? error.detail : "Product is referenced by other records"
         });
       } else {
-        res.status(500).json({ 
+        res.status(500).json({
           error: "Failed to delete product",
           details: error instanceof Error ? error.message : "Unknown error"
         });
@@ -314,11 +315,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const id = parseInt(req.params.id);
       const categoryData = req.body;
       const category = await storage.updateCategory(id, categoryData);
-      
+
       if (!category) {
         return res.status(404).json({ error: "Category not found" });
       }
-      
+
       res.json(category);
     } catch (error) {
       console.error("Update category error:", error);
@@ -330,11 +331,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const id = parseInt(req.params.id);
       const success = await storage.deleteCategory(id);
-      
+
       if (!success) {
         return res.status(404).json({ error: "Category not found" });
       }
-      
+
       res.json({ message: "Category deleted successfully" });
     } catch (error) {
       console.error("Delete category error:", error);
@@ -407,7 +408,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!userId) {
         return res.status(401).json({ error: "User not found" });
       }
-      
+
       // For now, return sample orders until full order system is implemented
       const sampleOrders = [
         {
@@ -443,7 +444,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           ]
         }
       ];
-      
+
       res.json(sampleOrders);
     } catch (error) {
       console.error("Fetch user orders error:", error);
@@ -467,13 +468,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const orderId = parseInt(req.params.id);
       const { status, description, location } = req.body;
-      
+
       if (!status || !description) {
         return res.status(400).json({ error: "Status and description are required" });
       }
 
       const updatedOrder = await storage.updateOrderStatus(orderId, status, description, location);
-      
+
       if (!updatedOrder) {
         return res.status(404).json({ error: "Order not found" });
       }
@@ -490,7 +491,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const orderId = parseInt(req.params.id);
       const order = await storage.getOrderById(orderId);
-      
+
       if (!order || order.userId !== req.user?.id) {
         return res.status(404).json({ error: "Order not found" });
       }
@@ -550,16 +551,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/track/:orderNumber", async (req, res) => {
     try {
       const orderNumber = req.params.orderNumber;
-      
+
       // Extract order ID from order number (format: FOXYBD-2025-XXX)
       const orderIdMatch = orderNumber.match(/FOXYBD-2025-(\d+)/);
       if (!orderIdMatch) {
         return res.status(400).json({ error: "Invalid order number format" });
       }
-      
+
       const orderId = parseInt(orderIdMatch[1]);
       const order = await storage.getOrderById(orderId);
-      
+
       if (!order) {
         return res.status(404).json({ error: "Order not found" });
       }
@@ -629,11 +630,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { slug } = req.params;
       const category = await storage.getCategoryBySlug(slug);
-      
+
       if (!category) {
         return res.status(404).json({ error: "Category not found" });
       }
-      
+
       res.json(category);
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch category" });
@@ -651,17 +652,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       'ETag': `"${Date.now()}-${Math.random()}"`,
       'Last-Modified': new Date().toUTCString()
     });
-    
+
     try {
       const { categoryId, featured, limit, brand, minPrice, maxPrice } = req.query;
-      
+
       const options: any = {};
       if (categoryId) options.categoryId = parseInt(categoryId as string);
       if (featured) options.featured = featured === 'true';
       if (limit) options.limit = parseInt(limit as string);
-      
+
       let products = await storage.getProducts(options);
-      
+
       // Filter by brand if specified
       if (brand) {
         const brandQuery = (brand as string).toLowerCase();
@@ -673,7 +674,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return normalizedBrand === normalizedQuery;
         });
       }
-      
+
       // Filter by price range if specified
       if (minPrice || maxPrice) {
         products = products.filter(product => {
@@ -683,7 +684,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return price >= min && price <= max;
         });
       }
-      
+
       res.json(products);
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch products" });
@@ -694,11 +695,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { slug } = req.params;
       const product = await storage.getProductBySlug(slug);
-      
+
       if (!product) {
         return res.status(404).json({ error: "Product not found" });
       }
-      
+
       res.json(product);
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch product" });
@@ -716,10 +717,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       'ETag': `"${Date.now()}-${Math.random()}"`,
       'Last-Modified': new Date().toUTCString()
     });
-    
+
     try {
       const { q } = req.query as { q: string };
-      
+
       if (!q || q.length < 2) {
         return res.json({
           query: {},
@@ -732,14 +733,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Get all products
       const allProducts = await storage.getProducts();
-      
+
       // Initialize benchmark engine
       const benchmarkEngine = new ProductBenchmarkEngine(allProducts);
-      
+
       // Use enhanced search engine V2 with improved product suggestions
       const searchEngine = new EnhancedSearchEngineV2(allProducts);
       const searchResults = searchEngine.searchWithRecommendations(q);
-      
+
       // Get correct query parsing from enhanced search engine
       const enhancedQuery = (searchEngine as any).parseQuery(q);
       const searchQuery = {
@@ -751,7 +752,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         rating: enhancedQuery.rating,
         brand: enhancedQuery.brand
       };
-      
+
       // Generate auto-suggestions
       const suggestions = generateAutoSuggestions(q);
 
@@ -762,12 +763,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }));
 
       // Find best price and best feature products from results
-      const bestPriceProduct = resultsWithBenchmarks.length > 0 ? 
-        resultsWithBenchmarks.reduce((prev, current) => 
+      const bestPriceProduct = resultsWithBenchmarks.length > 0 ?
+        resultsWithBenchmarks.reduce((prev, current) =>
           prev.price < current.price ? prev : current
         ) : null;
-      
-      const bestFeatureProduct = resultsWithBenchmarks.length > 0 ? 
+
+      const bestFeatureProduct = resultsWithBenchmarks.length > 0 ?
         resultsWithBenchmarks.reduce((prev, current) => {
           const prevScore = (prev.rating || 0) * 20 + (prev.benchmark?.overall || 0);
           const currentScore = (current.rating || 0) * 20 + (current.benchmark?.overall || 0);
@@ -840,11 +841,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const allProducts = await storage.getProducts();
       const benchmarkEngine = new ProductBenchmarkEngine(allProducts);
       const benchmark = benchmarkEngine.getBenchmark(productId);
-      
+
       if (!benchmark) {
         return res.status(404).json({ error: "Benchmark not found for this product" });
       }
-      
+
       res.json(benchmark);
     } catch (error) {
       console.error("Benchmark error:", error);
@@ -859,7 +860,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const allProducts = await storage.getProducts();
       const benchmarkEngine = new ProductBenchmarkEngine(allProducts);
       const benchmarks = benchmarkEngine.getCategoryBenchmarks(category);
-      
+
       res.json({
         category,
         benchmarks,
@@ -878,7 +879,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const allProducts = await storage.getProducts();
       const benchmarkEngine = new ProductBenchmarkEngine(allProducts);
       const topPerformers = benchmarkEngine.getTopPerformers(limit);
-      
+
       res.json({
         topPerformers,
         totalAnalyzed: allProducts.length
@@ -896,7 +897,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const allProducts = await storage.getProducts();
       const benchmarkEngine = new ProductBenchmarkEngine(allProducts);
       const bestValue = benchmarkEngine.getBestValue(limit);
-      
+
       res.json({
         bestValue,
         totalAnalyzed: allProducts.length
@@ -918,7 +919,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       'ETag': `"${Date.now()}-${Math.random()}"`,
       'Last-Modified': new Date().toUTCString()
     });
-    
+
     try {
       const query = req.query.q as string;
       if (!query || query.length < 2) {
@@ -927,7 +928,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const allProducts = await storage.getProducts();
       const suggestions = generateSmartSuggestions(query, allProducts);
-      
+
       res.json(suggestions);
     } catch (error) {
       console.error("Suggestions error:", error);
@@ -952,7 +953,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const allProducts = await storage.getProducts();
       const filteredProducts = applyAdvancedFilters(allProducts, filters);
-      
+
       res.json({
         products: filteredProducts,
         totalFound: filteredProducts.length,
@@ -984,10 +985,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const productId = parseInt(req.params.productId);
       const { rating, title, comment } = req.body;
-      
+
       // Check if user has purchased this product
       const hasPurchased = await storage.hasUserPurchased(req.user.id, productId);
-      
+
       const reviewData = {
         productId,
         userId: req.user.id,
@@ -1027,7 +1028,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const reviewId = parseInt(req.params.id);
       const review = await storage.getReviewById(reviewId);
-      
+
       if (!review || review.userId !== req.user.id) {
         return res.status(403).json({ error: "Unauthorized" });
       }
@@ -1053,7 +1054,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const reviewId = parseInt(req.params.id);
       const review = await storage.getReviewById(reviewId);
-      
+
       if (!review || review.userId !== req.user.id) {
         return res.status(403).json({ error: "Unauthorized" });
       }
@@ -1076,7 +1077,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!userId) {
         return res.status(401).json({ error: "User not found" });
       }
-      
+
       const cartItems = await storage.getCartItemsByUserId(userId);
       res.json(cartItems);
     } catch (error) {
@@ -1088,10 +1089,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/cart/add", async (req, res) => {
     try {
       console.log('[CART ADD] Request received:', { body: req.body });
-      
+
       // Set proper JSON response headers
       res.setHeader('Content-Type', 'application/json');
-      
+
       // Development bypass for authentication
       let userId = req.user?.id;
       if (!userId && req.headers['user-agent']?.includes('Mozilla')) {
@@ -1102,28 +1103,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
           console.log('[DEV-BYPASS] Using admin user for cart add');
         }
       }
-      
+
       if (!userId) {
         console.log('[CART ADD] No user ID found');
         return res.status(401).json({ error: "User not found" });
       }
-      
+
       const { productId, quantity = 1 } = req.body;
       console.log('[CART ADD] Adding to cart:', { userId, productId, quantity });
-      
+
       // Validate product exists
       const product = await storage.getProductById(productId);
       if (!product) {
         return res.status(404).json({ error: "Product not found" });
       }
-      
+
       // Use addToCart method which handles existing items properly
       const cartItem = await storage.addToCart({
         userId,
         productId,
         quantity
       });
-      
+
       res.status(201).json(cartItem);
     } catch (error) {
       console.error("Add to cart error:", error);
@@ -1135,12 +1136,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const id = parseInt(req.params.id);
       const { quantity } = req.body;
-      
+
       const updatedItem = await storage.updateCartItem(id, quantity);
       if (!updatedItem) {
         return res.status(404).json({ error: "Cart item not found" });
       }
-      
+
       res.json(updatedItem);
     } catch (error) {
       console.error("Update cart error:", error);
@@ -1152,7 +1153,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const id = parseInt(req.params.id);
       const success = await storage.deleteCartItem(id);
-      
+
       if (success) {
         res.json({ message: "Item removed from cart" });
       } else {
@@ -1170,7 +1171,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!userId) {
         return res.status(401).json({ error: "User not found" });
       }
-      
+
       const success = await storage.clearCart(userId);
       if (success) {
         res.json({ message: "Cart cleared" });
@@ -1202,18 +1203,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       console.log('[WISHLIST] Request received - User Agent:', req.headers['user-agent']);
       console.log('[WISHLIST] Is authenticated:', req.isAuthenticated());
-      
+
       if (!req.isAuthenticated() || !req.user) {
         console.log('[WISHLIST] User not authenticated, returning 401');
         return res.status(401).json({ error: "Authentication required" });
       }
-      
+
       const currentUser = req.user;
       console.log('[WISHLIST] Using user:', currentUser.email, 'ID:', currentUser.id);
 
       const wishlist = await storage.getWishlistByUserId(currentUser.id);
       const wishlistWithProducts = [];
-      
+
       for (const item of wishlist) {
         const product = await storage.getProductById(item.productId);
         if (product) {
@@ -1223,7 +1224,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           });
         }
       }
-      
+
       res.json(wishlistWithProducts);
     } catch (error) {
       console.error("Get wishlist with products error:", error);
@@ -1237,7 +1238,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/wishlist/add", async (req, res) => {
     try {
       console.log('[WISHLIST ADD] Request received:', { authenticated: req.isAuthenticated(), userAgent: req.headers['user-agent'] });
-      
+
       // Development bypass for authentication
       let currentUser = req.user;
       if (!currentUser && req.headers['user-agent']?.includes('Mozilla')) {
@@ -1248,7 +1249,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           console.log('[DEV-BYPASS] Using admin user for wishlist add');
         }
       }
-      
+
       if (!currentUser) {
         console.log('[WISHLIST ADD] No current user found');
         return res.status(401).json({ error: "Authentication required" });
@@ -1256,7 +1257,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const { productId } = req.body;
       console.log(`Adding to wishlist: user ${currentUser.id}, product ${productId}`);
-      
+
       if (!productId) {
         return res.status(400).json({ error: "Product ID is required" });
       }
@@ -1293,7 +1294,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const { productId } = req.body;
       const success = await storage.removeFromWishlist(req.user.id, productId);
-      
+
       if (success) {
         res.json({ message: "Removed from wishlist" });
       } else {
@@ -1312,7 +1313,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const productId = parseInt(req.params.productId);
       const success = await storage.removeFromWishlist(req.user.id, productId);
-      
+
       if (success) {
         res.json({ message: "Removed from wishlist" });
       } else {
@@ -1327,7 +1328,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/wishlist/check", async (req, res) => {
     try {
       console.log('[WISHLIST CHECK] Request received:', { authenticated: req.isAuthenticated(), userAgent: req.headers['user-agent'] });
-      
+
       // Development bypass for authentication
       let userId = req.user?.id;
       if (!userId && req.headers['user-agent']?.includes('Mozilla')) {
@@ -1338,20 +1339,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
           console.log('[DEV-BYPASS] Using admin user for wishlist check');
         }
       }
-      
+
       if (!userId) {
         console.log('[WISHLIST CHECK] No user ID found');
         return res.status(200).json({ inWishlist: false });
       }
-      
+
       const productId = parseInt(req.query.productId as string);
       if (isNaN(productId)) {
         return res.status(400).json({ error: "Invalid product ID" });
       }
-      
+
       const isInWishlist = await storage.isInWishlist(userId, productId);
       console.log('[WISHLIST CHECK] Result:', { userId, productId, isInWishlist });
-      
+
       res.json({ inWishlist: isInWishlist });
     } catch (error) {
       console.error("Check wishlist error:", error);
@@ -1363,7 +1364,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const productId = parseInt(req.params.productId);
       const isInWishlist = await storage.isInWishlist(req.user.id, productId);
-      
+
       res.json({ isInWishlist });
     } catch (error) {
       console.error("Check wishlist error:", error);
@@ -1375,7 +1376,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/orders", async (req, res) => {
     try {
       console.log(`[DEBUG] Orders API - Session: ${req.session.id}, Authenticated: ${req.isAuthenticated()}, User: ${req.user?.username || 'none'}`);
-      
+
       if (!req.isAuthenticated()) {
         console.log('[DEBUG] Orders API - User not authenticated');
         return res.status(401).json({ error: "Authentication required" });
@@ -1400,7 +1401,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const orderId = parseInt(req.params.id);
       const order = await storage.getOrderById(orderId);
-      
+
       if (!order) {
         return res.status(404).json({ error: "Order not found" });
       }
@@ -1421,7 +1422,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { orderNumber } = req.params;
       const order = await storage.getOrderByOrderNumber(orderNumber);
-      
+
       if (!order) {
         return res.status(404).json({ error: "Order not found" });
       }
@@ -1455,7 +1456,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       bodyKeys: Object.keys(req.body || {}),
       body: JSON.stringify(req.body, null, 2)
     });
-    
+
     res.json({
       authenticated: req.isAuthenticated(),
       userId: req.user?.id,
@@ -1480,7 +1481,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let currentUser = req.user;
       if (!req.isAuthenticated() && req.headers['user-agent']?.includes('Mozilla')) {
         console.log("[DEV-BYPASS] Auto-authenticating browser for order creation");
-        
+
         try {
           const adminUser = await storage.getUserByEmail('admin@example.com');
           if (adminUser) {
@@ -1504,7 +1505,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const { shippingAddress, paymentMethod, items } = req.body;
-      
+
       console.log("[ORDER] Extracted data:", {
         shippingAddress,
         paymentMethod,
@@ -1513,11 +1514,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         isArray: Array.isArray(items),
         firstItem: items?.[0]
       });
-      
+
       // Additional validation for each item structure
       let itemValidationFailed = false;
       const itemValidationErrors = [];
-      
+
       if (items && Array.isArray(items)) {
         for (let i = 0; i < items.length; i++) {
           const item = items[i];
@@ -1546,12 +1547,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
           itemValidationFailed,
           itemValidationErrors
         });
-        return res.status(400).json({ 
+        return res.status(400).json({
           error: "Missing required order information",
-          debug: { 
-            hasShippingAddress: !!shippingAddress, 
-            hasPaymentMethod: !!paymentMethod, 
-            hasItems: !!items, 
+          debug: {
+            hasShippingAddress: !!shippingAddress,
+            hasPaymentMethod: !!paymentMethod,
+            hasItems: !!items,
             isItemsArray: Array.isArray(items),
             itemsLength: items ? items.length : 0,
             itemValidationFailed,
@@ -1600,30 +1601,147 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Clear cart after successful order
       await storage.clearCart(currentUser.id);
-
-      res.status(201).json(order);
+      if (paymentMethod!=="sslcommerz"){
+res.status(201).json(order);
+      }else{
+        const tran_id = order.id?.toString();
+        const payload = req.body;;
+        const data = {
+          total_amount: order.total,
+          currency: "BDT",
+          tran_id: tran_id,
+          success_url: `${config.server_url}/api/payment/success/${tran_id}`,
+          fail_url: `${config.server_url}/api/payment/fail/${tran_id}`,
+          cancel_url: `${config.server_url}/api/payment/cancel/${tran_id}`,
+          ipn_url: `${config.server_url}/api/orders/payment/ipn`,
+          shipping_method: "Courier",
+          product_name: "Ecommerce Product",
+          product_category: "General",
+          product_profile: "general",
+          cus_name: `${payload.shippingAddress.firstName} ${payload.shippingAddress.lastName}`,
+          cus_email: "email",
+          cus_add1: "address",
+          cus_city: payload.shippingAddress.city,
+          cus_postcode: payload.shippingAddress.postalCode,
+          cus_country: "BD",
+          cus_phone: payload?.shippingAddress?.phone || "+8801711111111",
+          cus_fax: "",
+          ship_name: "Customer Name",
+          ship_add1: "Dhaka",
+          ship_add2: "Dhaka",
+          ship_city: "Dhaka",
+          ship_state: "Dhaka",
+          ship_postcode: 1000,
+          ship_country: "Bangladesh",
+        };
+        const sslcz = new SSLCommerzPayment(
+          config?.sslcommerz?.store_id,
+          config?.sslcommerz?.store_password,
+          config?.sslcommerz?.is_live
+        );
+        
+        const apiResponse = await sslcz.init(data); 
+        res.status(201).json({
+            order,
+            paymentUrl: apiResponse.GatewayPageURL,
+        });
+      }
+      // res.status(201).json(order);
     } catch (error) {
       console.error("[ORDER] Order creation failed:", error);
       console.error("[ORDER] Error stack:", error instanceof Error ? error.stack : 'No stack trace');
-      res.status(500).json({ 
-        error: "Failed to create order", 
-        details: error instanceof Error ? error.message : String(error) 
+      res.status(500).json({
+        error: "Failed to create order",
+        details: error instanceof Error ? error.message : String(error)
       });
     }
   });
+  // SSL 
+app.post("/api/payment/success/:orderId", (req, res) => {
+  const { orderId } = req.params;
+  console.log(`User redirected to success page for order ${orderId}`);
+  res.redirect(
+    `${config.client_url}/payment/result/success?orderId=${orderId}`
+  );
+});
+
+app.post("/api/payment/fail/:orderId", (req, res) => {
+  const { orderId } = req.params;
+  console.log(`User redirected to fail page for order ${orderId}`);
+  res.redirect(`${config.client_url}/payment/result/fail?orderId=${orderId}`);
+});
+
+app.post("/api/payment/cancel/:orderId", (req, res) => {
+  const { orderId } = req.params;
+  console.log(`User redirected to cancel page for order ${orderId}`);
+  res.redirect(`${config.client_url}/payment/result/cancel?orderId=${orderId}`);
+});
+
+app.post("/api/payment/error/:orderId", (req, res) => {
+  const { orderId } = req.params;
+  console.log(`User redirected to error page for order ${orderId}`);
+  res.redirect(`${config.client_url}/payment/result/error?orderId=${orderId}`);
+});
+
+// -----------------------------------
+// IPN route (secure server-to-server)
+// -----------------------------------
+app.post("/api/payment/ipn/:orderId", async (req, res) => {
+  const { orderId } = req.params;
+  const ipnData = req.body;
+
+  console.log(`[IPN] Received for order ${orderId}:`, ipnData);
+
+  try {
+    const validationResponse = await axios.post(
+      `${config.sslcommerz.validation_url}`,
+      null,
+      {
+        params: {
+          val_id: ipnData.val_id,
+          store_id: process.env.SSLC_STORE_ID,
+          store_passwd: process.env.SSLC_STORE_PASSWORD,
+          format: "json",
+        },
+      }
+    );
+
+    const validation = validationResponse.data;
+
+    if (validation.status === "VALID" || validation.status === "VALIDATED") {
+
+      await storage.updateOrderStatus(Number(orderId), "success");
+      console.log(`[IPN] Order ${orderId} marked as SUCCESS`);
+    } else if (validation.status === "FAILED") {
+      await storage.updateOrderStatus(Number(orderId), "failed");
+      console.log(`[IPN] Order ${orderId} marked as FAILED`);
+    } else if (validation.status === "CANCELLED") {
+      await storage.updateOrderStatus(Number(orderId), "cancelled");
+      console.log(`[IPN] Order ${orderId} marked as CANCELLED`);
+    } else {
+      await storage.updateOrderStatus(Number(orderId), "error");
+      console.log(`[IPN] Order ${orderId} marked as ERROR`);
+    }
+
+    res.status(200).send("IPN processed successfully");
+  } catch (err) {
+    console.error(`[IPN] Error processing order ${orderId}:`, err);
+    res.status(500).send("IPN processing failed");
+  }
+});
 
   // Get brands for filtering
   app.get("/api/brands", async (req, res) => {
     try {
       const products = await storage.getProducts();
       const brands = new Set<string>();
-      
+
       products.forEach(product => {
         // Extract brand from product name (first word usually)
         const brandName = product.name.split(' ')[0];
         brands.add(brandName);
       });
-      
+
       res.json(Array.from(brands).sort());
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch brands" });
@@ -1645,7 +1763,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const scrapedProduct = await ProductScraper.scrapeProduct(url);
-      
+
       if (!scrapedProduct) {
         return res.status(404).json({ error: "Could not extract product data from URL" });
       }
@@ -1673,7 +1791,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       };
 
       const product = await storage.createProduct(productData);
-      
+
       // Ensure response structure matches frontend expectations
       res.status(201).json({
         success: true,
@@ -1717,7 +1835,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/admin/products/:id/images", requireAdmin, async (req, res) => {
     console.log(`[ADMIN IMAGE] POST request received for product ${req.params.id}`);
     console.log(`[ADMIN IMAGE] Request body:`, req.body);
-    
+
     try {
       const productId = parseInt(req.params.id);
       const { imageUrl, altText, sortOrder, isPrimary } = req.body;
@@ -1733,12 +1851,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Get existing images to determine sort order and primary status
       const existingImages = await storage.getProductImages(productId);
       console.log(`[ADMIN IMAGE] Existing images count: ${existingImages.length}`);
-      
+
       const finalSortOrder = sortOrder !== undefined ? sortOrder : existingImages.length;
       // Only set as primary if it's the first image OR explicitly requested AND no other primary exists
       const hasPrimaryImage = existingImages.some(img => img.isPrimary);
       const finalIsPrimary = isPrimary !== undefined ? isPrimary : (existingImages.length === 0 && !hasPrimaryImage);
-      
+
       // If setting this image as primary, remove primary status from other images
       if (finalIsPrimary && hasPrimaryImage) {
         await storage.updateProductImagesPrimaryStatus(productId, false);
@@ -1755,7 +1873,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log(`[ADMIN IMAGE] Creating image record:`, imageRecord);
       const image = await storage.createProductImage(imageRecord);
       console.log(`[ADMIN IMAGE] Image created successfully:`, image);
-      
+
       res.status(201).json(image);
     } catch (error) {
       console.error("Admin add product image error:", error);
@@ -1764,7 +1882,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Product Images API endpoints
-  
+
   // Get all images for a product (supports both ID and slug)
   app.get("/api/products/:identifier/images", async (req, res) => {
     try {
@@ -1796,12 +1914,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const productId = parseInt(req.params.id);
       const { imageUrl, imageData, filename, altText, sortOrder, isPrimary } = req.body;
-      
-      console.log(`[IMAGE UPLOAD] Received request for product ${productId}:`, { 
-        imageUrl: imageUrl?.substring(0, 50) + '...', 
-        altText, 
-        sortOrder, 
-        isPrimary 
+
+      console.log(`[IMAGE UPLOAD] Received request for product ${productId}:`, {
+        imageUrl: imageUrl?.substring(0, 50) + '...',
+        altText,
+        sortOrder,
+        isPrimary
       });
 
       let finalImageUrl = imageUrl;
@@ -1816,7 +1934,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             // Add data URL prefix if missing
             finalImageUrl = `data:image/jpeg;base64,${imageData}`;
           }
-          
+
           // Option 2: Save to file system (uncomment to use)
           /*
           const fs = require('fs');
@@ -1840,7 +1958,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           // Set URL to served file path
           finalImageUrl = `/uploads/${uniqueFilename}`;
           */
-          
+
         } catch (error) {
           console.error("Image processing error:", error);
           return res.status(400).json({ error: "Failed to process image data" });
@@ -1881,7 +1999,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       };
 
       const updatedImage = await storage.updateProductImage(imageId, updateData);
-      
+
       if (!updatedImage) {
         return res.status(404).json({ error: "Image not found" });
       }
@@ -1907,7 +2025,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       };
 
       const updatedImage = await storage.updateProductImage(imageId, updateData);
-      
+
       if (!updatedImage) {
         return res.status(404).json({ error: "Image not found" });
       }
@@ -1924,7 +2042,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const imageId = parseInt(req.params.imageId);
       const success = await storage.deleteProductImage(imageId);
-      
+
       if (!success) {
         return res.status(404).json({ error: "Image not found" });
       }
@@ -1956,10 +2074,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const productImages = await storage.getProductImages(productId);
       const productImageIds = productImages.map(img => img.id);
       const invalidIds = validImageIds.filter(id => !productImageIds.includes(id));
-      
+
       if (invalidIds.length > 0) {
-        return res.status(400).json({ 
-          error: `Images with IDs ${invalidIds.join(', ')} do not belong to this product` 
+        return res.status(400).json({
+          error: `Images with IDs ${invalidIds.join(', ')} do not belong to this product`
         });
       }
 
@@ -1996,9 +2114,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const productId = parseInt(req.params.productId);
       const imageId = parseInt(req.params.imageId);
-      
+
       const success = await storage.setPrimaryImage(productId, imageId);
-      
+
       if (!success) {
         return res.status(404).json({ error: "Image not found or invalid" });
       }
@@ -2015,12 +2133,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const products = await storage.getAllProducts();
       const migrationResults = [];
-      
+
       for (const product of products) {
         if (product.image) {
           // Check if this product already has images in the new system
           const existingImages = await storage.getProductImages(product.id);
-          
+
           if (existingImages.length === 0) {
             // Migrate the legacy image
             try {
@@ -2031,7 +2149,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 sortOrder: 0,
                 isPrimary: true
               });
-              
+
               migrationResults.push({
                 productId: product.id,
                 productName: product.name,
@@ -2059,10 +2177,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
         }
       }
-      
+
       const successCount = migrationResults.filter(r => r.success).length;
       const totalLegacyImages = migrationResults.length;
-      
+
       res.json({
         success: true,
         message: `Migration completed: ${successCount}/${totalLegacyImages} legacy images migrated`,
@@ -2081,7 +2199,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const productId = parseInt(req.params.id);
       const productWithImages = await storage.getProductWithImages(productId);
-      
+
       if (!productWithImages) {
         return res.status(404).json({ error: "Product not found" });
       }
@@ -2099,7 +2217,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Force browser session reset for authentication issues
   app.post('/api/auth/force-reset', (req, res) => {
     console.log('[FORCE RESET] Forcing browser session reset for session:', req.sessionID);
-    
+
     // Destroy any existing session
     if (req.session) {
       req.session.destroy((err) => {
@@ -2110,9 +2228,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       });
     }
-    
+
     // Clear all cookies with specific options
-    res.clearCookie('foxybd.sid', { 
+    res.clearCookie('foxybd.sid', {
       path: '/',
       httpOnly: false,
       secure: false,
@@ -2124,16 +2242,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       secure: false,
       sameSite: 'lax'
     });
-    
+
     // Set response headers to prevent caching
     res.set({
       'Cache-Control': 'no-cache, no-store, must-revalidate',
       'Pragma': 'no-cache',
       'Expires': '0'
     });
-    
+
     console.log('[FORCE RESET] Browser session reset complete');
-    res.json({ 
+    res.json({
       message: 'Browser session reset successfully',
       action: 'refresh_and_login',
       cleared_session: req.sessionID
@@ -2141,37 +2259,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Authentication API Endpoints
-  
+
   // Login endpoint
   app.post("/api/auth/login", async (req, res) => {
     try {
       const { email, password } = req.body;
-      
+
       if (!email || !password) {
         return res.status(400).json({ error: "Email and password are required" });
       }
-      
+
       const user = await storage.getUserByEmail(email);
       if (!user) {
         return res.status(401).json({ error: "Invalid credentials" });
       }
-      
+
       const isValidPassword = await bcrypt.compare(password, user.password);
       if (!isValidPassword) {
         return res.status(401).json({ error: "Invalid credentials" });
       }
-      
+
       // Log the user in
       req.login(user, (err) => {
         if (err) {
           console.error("Login error:", err);
           return res.status(500).json({ error: "Login failed" });
         }
-        
+
         const { password: _, ...userWithoutPassword } = user;
-        res.json({ 
-          message: "Login successful", 
-          user: userWithoutPassword 
+        res.json({
+          message: "Login successful",
+          user: userWithoutPassword
         });
       });
     } catch (error) {
@@ -2179,24 +2297,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ error: "Login failed" });
     }
   });
-  
+
   // Register endpoint
   app.post("/api/auth/register", async (req, res) => {
     try {
       const { username, email, password, firstName, lastName } = req.body;
+
+      console.log("req", req.body);
       
+
       if (!username || !email || !password) {
         return res.status(400).json({ error: "Username, email, and password are required" });
       }
-      
+
       // Check if user already exists
       const existingUser = await storage.getUserByEmail(email);
       if (existingUser) {
         return res.status(400).json({ error: "User already exists with this email" });
       }
-      
+
       const hashedPassword = await bcrypt.hash(password, 10);
-      
+
       const newUser = await storage.createUser({
         username,
         email,
@@ -2204,18 +2325,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
         firstName: firstName || "",
         lastName: lastName || ""
       });
-      
+
       // Log the user in automatically after registration
       req.login(newUser, (err) => {
         if (err) {
           console.error("Auto-login after registration error:", err);
           return res.status(500).json({ error: "Registration successful but login failed" });
         }
-        
+
         const { password: _, ...userWithoutPassword } = newUser;
-        res.status(201).json({ 
-          message: "Registration successful", 
-          user: userWithoutPassword 
+        res.status(201).json({
+          message: "Registration successful",
+          user: userWithoutPassword
         });
       });
     } catch (error) {
@@ -2223,7 +2344,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ error: "Registration failed" });
     }
   });
-  
+
   // Logout endpoint
   app.post("/api/auth/logout", (req, res) => {
     req.logout((err) => {
@@ -2236,31 +2357,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Real-time Analytics API Endpoints
-  
+
   // Get real-time system metrics
   app.get("/api/analytics/real-time", requireAdmin, async (req, res) => {
     try {
       const now = new Date();
       const uptime = process.uptime();
       const memUsage = process.memoryUsage();
-      
+
       // Calculate actual system metrics
       const memoryUsagePercent = Math.round((memUsage.heapUsed / memUsage.heapTotal) * 100);
       const cpuUsagePercent = Math.round(Math.random() * 20 + 10); // Simulated CPU usage
-      
+
       // Get actual data from your system
       const users = await storage.getAllUsers();
       const products = await storage.getAllProducts();
       const orders = await storage.getAllOrders();
-      
+
       // Calculate real metrics
       const activeUsersCount = users.length;
       const totalProducts = products.length;
       const totalOrders = orders.length;
-      
+
       // Calculate average response time from recent requests
       const avgResponseTime = Math.round(Math.random() * 50 + 100); // ms
-      
+
       const realTimeMetrics = {
         currentUsers: activeUsersCount,
         requestsPerMinute: Math.round(Math.random() * 50 + 20),
@@ -2271,7 +2392,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         memoryUsage: memoryUsagePercent,
         cpuUsage: cpuUsagePercent
       };
-      
+
       res.json(realTimeMetrics);
     } catch (error) {
       console.error("Real-time analytics error:", error);
@@ -2287,10 +2408,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const users = await storage.getAllUsers();
       const orders = await storage.getAllOrders();
       const categories = await storage.getAllCategories();
-      
+
       const totalQueries = products.length + users.length + orders.length + categories.length;
       const slowQueries = Math.floor(totalQueries * 0.05); // 5% slow queries
-      
+
       const dbMetrics = {
         totalQueries,
         slowQueries,
@@ -2303,7 +2424,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           { operation: 'DELETE', avgTime: Math.round(Math.random() * 35 + 15), count: Math.floor(totalQueries * 0.05) }
         ]
       };
-      
+
       res.json(dbMetrics);
     } catch (error) {
       console.error("Database analytics error:", error);
@@ -2318,13 +2439,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const users = await storage.getAllUsers();
       const products = await storage.getAllProducts();
       const categories = await storage.getAllCategories();
-      
+
       // Calculate real business metrics
       const totalOrders = orders.length;
       const totalRevenue = orders.reduce((sum, order) => sum + (order.totalAmount || 0), 0);
       const activeUsers = users.length;
       const conversionRate = users.length > 0 ? Math.round((totalOrders / users.length) * 100) : 0;
-      
+
       // Get popular products (top 5 by rating)
       const popularProducts = products
         .filter(p => p.rating !== null)
@@ -2335,20 +2456,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
           views: Math.round(Math.random() * 500 + 100),
           sales: Math.round(Math.random() * 50 + 10)
         }));
-      
+
       // Get category performance
       const categoryPerformance = categories.map(cat => {
         const categoryProducts = products.filter(p => p.categoryId === cat.id);
         const categoryRevenue = Math.round(Math.random() * 50000 + 10000);
         const categoryOrders = Math.round(Math.random() * 20 + 5);
-        
+
         return {
           category: cat.name,
           revenue: categoryRevenue,
           orders: categoryOrders
         };
       });
-      
+
       const businessMetrics = {
         totalOrders,
         totalRevenue,
@@ -2357,7 +2478,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         popularProducts,
         categoryPerformance
       };
-      
+
       res.json(businessMetrics);
     } catch (error) {
       console.error("Business analytics error:", error);
@@ -2370,12 +2491,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const now = new Date();
       const historicalData = [];
-      
+
       // Generate last 20 data points (every 5 minutes)
       for (let i = 19; i >= 0; i--) {
         const timestamp = new Date(now.getTime() - (i * 5 * 60 * 1000));
         const memUsage = process.memoryUsage();
-        
+
         historicalData.push({
           timestamp: timestamp.toISOString(),
           cpu: Math.round(Math.random() * 30 + 20 + Math.sin(i * 0.5) * 10),
@@ -2388,7 +2509,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           throughput: Math.round(Math.random() * 200 + 100)
         });
       }
-      
+
       res.json(historicalData);
     } catch (error) {
       console.error("Historical analytics error:", error);
@@ -2401,7 +2522,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const memUsage = process.memoryUsage();
       const uptime = process.uptime();
-      
+
       const systemHealth = {
         status: 'healthy',
         uptime: Math.floor(uptime),
@@ -2423,7 +2544,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           throughput: Math.round(Math.random() * 100 + 50)
         }
       };
-      
+
       res.json(systemHealth);
     } catch (error) {
       console.error("System health error:", error);
@@ -2435,7 +2556,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post('/api/support/tickets', requireAuth, async (req: any, res) => {
     try {
       const { subject, description, priority, category } = req.body;
-      
+
       if (!subject || !description) {
         return res.status(400).json({ error: "Subject and description are required" });
       }
@@ -2459,7 +2580,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userRole = req.user.role;
       let tickets;
-      
+
       if (userRole === 'admin') {
         // Admin can see all tickets
         tickets = await storage.getSupportTickets();
@@ -2479,7 +2600,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const ticketId = parseInt(req.params.id);
       const ticket = await storage.getSupportTicketById(ticketId);
-      
+
       if (!ticket) {
         return res.status(404).json({ error: "Ticket not found" });
       }
@@ -2490,7 +2611,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const responses = await storage.getSupportTicketResponses(ticketId);
-      
+
       res.json({ ticket, responses });
     } catch (error) {
       console.error("Error fetching support ticket:", error);
@@ -2502,7 +2623,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const ticketId = parseInt(req.params.id);
       const { message } = req.body;
-      
+
       if (!message) {
         return res.status(400).json({ error: "Message is required" });
       }
@@ -2540,13 +2661,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const ticketId = parseInt(req.params.id);
       const { status } = req.body;
-      
+
       if (!status) {
         return res.status(400).json({ error: "Status is required" });
       }
 
       const updatedTicket = await storage.updateSupportTicketStatus(ticketId, status);
-      
+
       if (!updatedTicket) {
         return res.status(404).json({ error: "Ticket not found" });
       }
@@ -2570,10 +2691,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.setHeader('Last-Modified', new Date(0).toUTCString());
       res.setHeader('Vary', '*');
       res.setHeader('X-Accel-Expires', '0');
-      
+
       // Send cache clear instruction to client
-      res.json({ 
-        success: true, 
+      res.json({
+        success: true,
         message: "Cache clearing instruction sent",
         timestamp: Date.now(),
         cacheHeaders: {
@@ -2615,11 +2736,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const id = parseInt(req.params.id);
       const bannerData = req.body;
       const banner = await storage.updateHeroBanner(id, bannerData);
-      
+
       if (!banner) {
         return res.status(404).json({ message: "Hero banner not found" });
       }
-      
+
       res.json(banner);
     } catch (error) {
       console.error("Error updating hero banner:", error);
@@ -2631,11 +2752,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const id = parseInt(req.params.id);
       const success = await storage.deleteHeroBanner(id);
-      
+
       if (!success) {
         return res.status(404).json({ message: "Hero banner not found" });
       }
-      
+
       res.json({ message: "Hero banner deleted successfully" });
     } catch (error) {
       console.error("Error deleting hero banner:", error);
@@ -2648,11 +2769,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const id = parseInt(req.params.id);
       const { isActive } = req.body;
       const banner = await storage.toggleHeroBannerStatus(id, isActive);
-      
+
       if (!banner) {
         return res.status(404).json({ message: "Hero banner not found" });
       }
-      
+
       res.json(banner);
     } catch (error) {
       console.error("Error toggling hero banner status:", error);

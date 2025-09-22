@@ -25,7 +25,7 @@ import ProductCard from '@/components/ProductCard';
 import { HeroBannerSlider } from '@/components/HeroBannerSlider';
 
 // Category skeleton component
-function CategorySkeleton() {
+export function CategorySkeleton() {
   return (
     <div className="group">
       <div className="aspect-w-1 aspect-h-1 rounded-lg overflow-hidden bg-white shadow-sm">
