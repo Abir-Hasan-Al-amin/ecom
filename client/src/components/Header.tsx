@@ -90,8 +90,12 @@ export default function Header({
       <div className="bg-blue-600 text-white">
         <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-8">
           <div className="flex items-center justify-between h-14 sm:h-16 md:h-20">
-            {/* Left: Mobile menu + Logo */}
-            <div className="flex items-center flex-shrink-0">
+            {/* Left: Logo */}
+            <div className="flex items-center flex-shrink-0 gap-6">
+              <div className="hidden md:block cursor-pointer" onClick={() => setMegaMenuOpen(!megaMenuOpen)}>
+                <Menu className="h-8 w-8" />
+              </div>
+              {/* Mobile menu */}
               <div className="md:hidden mr-3">
                 <Button
                   variant="ghost"
@@ -107,6 +111,7 @@ export default function Header({
                 </Button>
               </div>
 
+              {/* Logo */}
               <Link href="/" className="flex items-center">
                 <img
                   src={foxyLogo}
@@ -114,23 +119,40 @@ export default function Header({
                   className="h-8 sm:h-10 md:h-12 w-8 sm:w-10 md:w-12 rounded-full object-cover cursor-pointer hover:scale-105 transition-transform duration-300"
                 />
               </Link>
+              <Link
+                href="/"
+                className="flex items-center text-2xl font-bold"
+              >
+                FOXYBD
+              </Link>
+            </div>
 
-              <div className="hidden md:flex items-center ml-6">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setMegaMenuOpen(!megaMenuOpen)}
-                  className="text-white hover:bg-blue-700 px-4 py-2 font-medium"
-                >
-                  <Menu className="h-4 w-4 mr-2" />
-                  All Categories
-                  <ChevronDown className="h-4 w-4 ml-2" />
-                </Button>
-              </div>
+            {/* Center: Search (only desktop) */}
+            <div className="hidden md:flex flex-1 justify-center px-6">
+              <form
+                onSubmit={handleSearch}
+                className="relative w-full max-w-xl"
+              >
+                <div className="flex h-12 bg-white rounded-lg shadow-sm overflow-hidden">
+                  <input
+                    type="text"
+                    placeholder="Search products..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="flex-1 h-full px-4 border-0 text-gray-900 focus:outline-none bg-white text-base"
+                  />
+                  <button
+                    type="submit"
+                    className="w-12 h-full bg-yellow-500 hover:bg-yellow-600 text-white flex items-center justify-center rounded-r-lg"
+                  >
+                    <Search className="h-5 w-5" />
+                  </button>
+                </div>
+              </form>
             </div>
 
             {/* Right: Account + Cart */}
-            <div className="flex items-center space-x-4 flex-shrink-0">
+            <div className="flex items-center flex-shrink-0">
               {user ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -205,31 +227,7 @@ export default function Header({
             </div>
           </div>
 
-          {/* Desktop search */}
-          <div className="hidden md:block px-4 pb-4">
-            <form
-              onSubmit={handleSearch}
-              className="relative max-w-2xl mx-auto"
-            >
-              <div className="flex h-12 bg-white rounded-lg shadow-sm overflow-hidden">
-                <input
-                  type="text"
-                  placeholder="Search products..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="flex-1 h-full px-4 border-0 text-gray-900 focus:outline-none bg-white text-base"
-                />
-                <button
-                  type="submit"
-                  className="w-12 h-full bg-yellow-500 hover:bg-yellow-600 text-white flex items-center justify-center rounded-r-lg"
-                >
-                  <Search className="h-5 w-5" />
-                </button>
-              </div>
-            </form>
-          </div>
-
-          {/* Mobile search */}
+          {/* Mobile search below header */}
           <div className="md:hidden px-3 pb-3">
             <form onSubmit={handleSearch} className="relative w-full">
               <div className="flex h-12 bg-white rounded-lg shadow-sm overflow-hidden">

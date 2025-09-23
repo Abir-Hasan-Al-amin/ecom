@@ -25,7 +25,6 @@ const categoryIcons: Record<string, JSX.Element> = {
   'cameras': <Camera className="h-5 w-5 mr-3 text-blue-600" />,
   'wearables': <Watch className="h-5 w-5 mr-3 text-blue-600" />,
   'televisions': <Tv className="h-5 w-5 mr-3 text-blue-600" />,
-  // Add more mappings as needed
 };
 
 // Get icon for a category

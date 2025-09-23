@@ -39,6 +39,8 @@ export default function CartSidebar({
   const { user } = useAuth();
   const { cartItems, isLoading, subtotal, updateCartItem, removeFromCart, isPending } = useCart();
 
+  console.log("HDH", cartItems);
+
   // Prevent body scroll when cart is open
   useEffect(() => {
     if (isOpen) {
@@ -46,7 +48,7 @@ export default function CartSidebar({
     } else {
       document.body.style.overflow = '';
     }
-    
+
     return () => {
       document.body.style.overflow = '';
     };
@@ -63,7 +65,7 @@ export default function CartSidebar({
   const handleQuantityChange = (id: number, currentQuantity: number, change: number) => {
     const newQuantity = currentQuantity + change;
     if (newQuantity < 1) return;
-    
+
     updateCartItem({ id, quantity: newQuantity });
   };
 
@@ -143,7 +145,7 @@ export default function CartSidebar({
                           <li key={item.id} className="py-6 flex">
                             <div className="flex-shrink-0 w-24 h-24 border border-gray-200 rounded-md overflow-hidden">
                               <img
-                                src={item.product.image || '/placeholder-product.png'}
+                                src={item.product.images[0]?.imageUrl || '/placeholder-product.png'}
                                 alt={item.product.name}
                                 className="w-full h-full object-center object-cover"
                               />
@@ -212,19 +214,19 @@ export default function CartSidebar({
                     <p>Subtotal</p>
                     <p>{formatCurrency(subtotal)}</p>
                   </div>
-                  
+
                   <div className="flex justify-between text-sm text-gray-500 mb-4">
                     <p>Estimated Tax</p>
                     <p>{formatCurrency(estimatedTax)}</p>
                   </div>
-                  
+
                   <Separator className="my-2" />
-                  
+
                   <div className="flex justify-between text-lg font-bold text-gray-900 mb-4">
                     <p>Total</p>
                     <p>{formatCurrency(total)}</p>
                   </div>
-                  
+
                   <div className="mt-6">
                     <Button className="w-full flex items-center justify-center" asChild disabled={isPending}>
                       <Link href="/checkout">

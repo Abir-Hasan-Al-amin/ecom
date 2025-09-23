@@ -1,31 +1,31 @@
-import { 
-  users, 
-  categories, 
-  products, 
+import {
+  users,
+  categories,
+  products,
   productImages,
-  cartItems, 
-  orders, 
+  cartItems,
+  orders,
   orderItems,
   reviews,
   wishlistItems,
   supportTickets,
   supportTicketResponses,
   heroBanners,
-  type User, 
-  type InsertUser, 
-  type Category, 
-  type InsertCategory, 
-  type Product, 
-  type InsertProduct, 
+  type User,
+  type InsertUser,
+  type Category,
+  type InsertCategory,
+  type Product,
+  type InsertProduct,
   type ProductImage,
   type InsertProductImage,
   type ProductWithImages,
   type ProductWithImageUrls,
-  type CartItem, 
-  type InsertCartItem, 
-  type Order, 
-  type InsertOrder, 
-  type OrderItem, 
+  type CartItem,
+  type InsertCartItem,
+  type Order,
+  type InsertOrder,
+  type OrderItem,
   type InsertOrderItem,
   type Review,
   type InsertReview,
@@ -59,7 +59,7 @@ export class DatabaseStorage implements IStorage {
     try {
       // Wait for database connection to be ready
       await this.waitForDatabaseConnection();
-      
+
       // Check if admin user exists, if not create it
       const existingAdmin = await this.getUserByEmail('admin@example.com');
       if (!existingAdmin) {
@@ -92,7 +92,7 @@ export class DatabaseStorage implements IStorage {
   private async waitForDatabaseConnection(): Promise<void> {
     let attempts = 0;
     const maxAttempts = 10;
-    
+
     while (attempts < maxAttempts) {
       try {
         // Simple database connection test
@@ -102,14 +102,14 @@ export class DatabaseStorage implements IStorage {
       } catch (error) {
         attempts++;
         console.log(`[STORAGE] Database connection attempt ${attempts}/${maxAttempts} failed:`, error.message);
-        
+
         if (attempts < maxAttempts) {
           // Wait before retrying (exponential backoff)
           await new Promise(resolve => setTimeout(resolve, Math.pow(2, attempts) * 1000));
         }
       }
     }
-    
+
     throw new Error('Could not establish database connection after multiple attempts');
   }
 
@@ -184,7 +184,7 @@ export class DatabaseStorage implements IStorage {
   async getProductBySlug(slug: string): Promise<ProductWithImageUrls | undefined> {
     const [product] = await db.select().from(products).where(eq(products.slug, slug));
     if (!product) return undefined;
-    
+
     // Add image URLs to the product
     const images = await this.getProductImages(product.id);
     const imageUrls = images.map(img => img.imageUrl);
@@ -238,7 +238,7 @@ export class DatabaseStorage implements IStorage {
       // 6. Finally delete the product
       const result = await db.delete(products).where(eq(products.id, id));
       const success = (result.rowCount || 0) > 0;
-      
+
       console.log(`[DELETE] Product ${id} deletion ${success ? 'successful' : 'failed'}`);
       return success;
     } catch (error) {
@@ -249,29 +249,29 @@ export class DatabaseStorage implements IStorage {
 
   async getProducts(options?: { categoryId?: number, featured?: boolean, limit?: number }): Promise<ProductWithImageUrls[]> {
     let whereConditions = [];
-    
+
     if (options?.categoryId) {
       whereConditions.push(eq(products.categoryId, options.categoryId));
     }
-    
+
     if (options?.featured) {
       whereConditions.push(eq(products.isFeatured, true));
     }
-    
+
     let query = db.select().from(products);
-    
+
     if (whereConditions.length > 0) {
       query = query.where(and(...whereConditions));
     }
-    
+
     query = query.orderBy(desc(products.id));
-    
+
     if (options?.limit) {
       query = query.limit(options.limit);
     }
-    
+
     const productList = await query;
-    
+
     // Add image URLs to each product
     const productsWithImages = await Promise.all(
       productList.map(async (product) => {
@@ -280,14 +280,14 @@ export class DatabaseStorage implements IStorage {
         return { ...product, imageUrls };
       })
     );
-    
+
     return productsWithImages;
   }
 
   async getProductWithImages(id: number): Promise<ProductWithImages | undefined> {
     const product = await this.getProductById(id);
     if (!product) return undefined;
-    
+
     const images = await this.getProductImages(id);
     return { ...product, images };
   }
@@ -375,8 +375,9 @@ export class DatabaseStorage implements IStorage {
     return (result.rowCount || 0) >= 0;
   }
 
-  async getCartItemsByUserId(userId: number): Promise<(CartItem & { product: Product })[]> {
-    const result = await db.select({
+  async getCartItemsByUserId(userId: number): Promise<(CartItem & { product: ProductWithImages })[]> {
+    // First, get the cart items with basic product info
+    const cartItemsResult = await db.select({
       id: cartItems.id,
       userId: cartItems.userId,
       productId: cartItems.productId,
@@ -388,7 +389,7 @@ export class DatabaseStorage implements IStorage {
         description: products.description,
         price: products.price,
         compareAtPrice: products.compareAtPrice,
-        image: products.image,
+        image: products.image, // Keep the main image if needed
         categoryId: products.categoryId,
         inStock: products.inStock,
         rating: products.rating,
@@ -398,12 +399,56 @@ export class DatabaseStorage implements IStorage {
         isSale: products.isSale
       }
     })
-    .from(cartItems)
-    .innerJoin(products, eq(cartItems.productId, products.id))
-    .where(eq(cartItems.userId, userId));
-    
-    return result as (CartItem & { product: Product })[];
+      .from(cartItems)
+      .innerJoin(products, eq(cartItems.productId, products.id))
+      .where(eq(cartItems.userId, userId));
+
+    // Then, get images for each product
+    const resultWithImages = await Promise.all(
+      cartItemsResult.map(async (item) => {
+        const images = await this.getProductImages(item.product.id);
+        return {
+          ...item,
+          product: {
+            ...item.product,
+            images // Add the images array to the product
+          }
+        };
+      })
+    );
+
+    return resultWithImages as (CartItem & { product: ProductWithImages })[];
   }
+
+  // async getCartItemsByUserId(userId: number): Promise<(CartItem & { product: Product })[]> {
+  //   const result = await db.select({
+  //     id: cartItems.id,
+  //     userId: cartItems.userId,
+  //     productId: cartItems.productId,
+  //     quantity: cartItems.quantity,
+  //     product: {
+  //       id: products.id,
+  //       name: products.name,
+  //       slug: products.slug,
+  //       description: products.description,
+  //       price: products.price,
+  //       compareAtPrice: products.compareAtPrice,
+  //       image: products.image,
+  //       categoryId: products.categoryId,
+  //       inStock: products.inStock,
+  //       rating: products.rating,
+  //       reviewCount: products.reviewCount,
+  //       isFeatured: products.isFeatured,
+  //       isNew: products.isNew,
+  //       isSale: products.isSale
+  //     }
+  //   })
+  //     .from(cartItems)
+  //     .innerJoin(products, eq(cartItems.productId, products.id))
+  //     .where(eq(cartItems.userId, userId));
+
+  //   return result as (CartItem & { product: Product })[];
+  // }
 
   async getCartItemById(id: number): Promise<CartItem | undefined> {
     const [item] = await db.select().from(cartItems).where(eq(cartItems.id, id));
@@ -423,7 +468,7 @@ export class DatabaseStorage implements IStorage {
   // Order methods
   async createOrder(orderData: InsertOrder, items: Omit<InsertOrderItem, "orderId">[]): Promise<Order> {
     const [order] = await db.insert(orders).values(orderData).returning();
-    
+
     // Create order items
     for (const item of items) {
       await db.insert(orderItems).values({
@@ -431,7 +476,7 @@ export class DatabaseStorage implements IStorage {
         orderId: order.id
       });
     }
-    
+
     return order;
   }
 
@@ -442,7 +487,7 @@ export class DatabaseStorage implements IStorage {
   async getOrderById(id: number): Promise<(Order & { items: (OrderItem & { product: Product })[] }) | undefined> {
     const [order] = await db.select().from(orders).where(eq(orders.id, id));
     if (!order) return undefined;
-    
+
     const items = await db.select({
       id: orderItems.id,
       orderId: orderItems.orderId,
@@ -467,10 +512,10 @@ export class DatabaseStorage implements IStorage {
         isSale: products.isSale
       }
     })
-    .from(orderItems)
-    .innerJoin(products, eq(orderItems.productId, products.id))
-    .where(eq(orderItems.orderId, id));
-    
+      .from(orderItems)
+      .innerJoin(products, eq(orderItems.productId, products.id))
+      .where(eq(orderItems.orderId, id));
+
     return { ...order, items: items as (OrderItem & { product: Product })[] };
   }
 
@@ -481,7 +526,7 @@ export class DatabaseStorage implements IStorage {
   async getOrderByOrderNumber(orderNumber: string): Promise<(Order & { items: (OrderItem & { product: Product })[] }) | undefined> {
     const [order] = await db.select().from(orders).where(eq(orders.orderNumber, orderNumber));
     if (!order) return undefined;
-    
+
     const items = await db.select({
       id: orderItems.id,
       orderId: orderItems.orderId,
@@ -506,10 +551,10 @@ export class DatabaseStorage implements IStorage {
         isSale: products.isSale
       }
     })
-    .from(orderItems)
-    .innerJoin(products, eq(orderItems.productId, products.id))
-    .where(eq(orderItems.orderId, order.id));
-    
+      .from(orderItems)
+      .innerJoin(products, eq(orderItems.productId, products.id))
+      .where(eq(orderItems.orderId, order.id));
+
     return { ...order, items: items as (OrderItem & { product: Product })[] };
   }
 
@@ -540,11 +585,11 @@ export class DatabaseStorage implements IStorage {
         lastName: users.lastName
       }
     })
-    .from(reviews)
-    .innerJoin(users, eq(reviews.userId, users.id))
-    .where(eq(reviews.productId, productId))
-    .orderBy(desc(reviews.createdAt));
-    
+      .from(reviews)
+      .innerJoin(users, eq(reviews.userId, users.id))
+      .where(eq(reviews.productId, productId))
+      .orderBy(desc(reviews.createdAt));
+
     return result as (Review & { user: Pick<User, 'id' | 'username' | 'firstName' | 'lastName'> })[];
   }
 
@@ -589,11 +634,11 @@ export class DatabaseStorage implements IStorage {
         image: products.image
       }
     })
-    .from(reviews)
-    .innerJoin(products, eq(reviews.productId, products.id))
-    .where(eq(reviews.userId, userId))
-    .orderBy(desc(reviews.createdAt));
-    
+      .from(reviews)
+      .innerJoin(products, eq(reviews.productId, products.id))
+      .where(eq(reviews.userId, userId))
+      .orderBy(desc(reviews.createdAt));
+
     return result as (Review & { product: Pick<Product, 'id' | 'name' | 'slug' | 'image'> })[];
   }
 
@@ -632,10 +677,10 @@ export class DatabaseStorage implements IStorage {
         isSale: products.isSale
       }
     })
-    .from(wishlistItems)
-    .innerJoin(products, eq(wishlistItems.productId, products.id))
-    .where(eq(wishlistItems.userId, userId));
-    
+      .from(wishlistItems)
+      .innerJoin(products, eq(wishlistItems.productId, products.id))
+      .where(eq(wishlistItems.userId, userId));
+
     return result as (WishlistItem & { product: Product })[];
   }
 
@@ -676,7 +721,7 @@ export class DatabaseStorage implements IStorage {
     await db.update(productImages)
       .set({ isPrimary: false })
       .where(eq(productImages.productId, productId));
-    
+
     // Then set the specified image as primary
     const result = await db.update(productImages)
       .set({ isPrimary: true })
@@ -684,7 +729,7 @@ export class DatabaseStorage implements IStorage {
         eq(productImages.id, imageId),
         eq(productImages.productId, productId)
       ));
-    
+
     return (result.rowCount || 0) > 0;
   }
 

@@ -6,7 +6,7 @@ import { useCart } from '@/contexts/cart-context';
 import { z } from 'zod';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { 
+import {
   CreditCard,
   Truck,
   CreditCardIcon,
@@ -15,13 +15,13 @@ import {
 } from 'lucide-react';
 import { apiRequest, queryClient } from '@/lib/queryClient';
 import { formatCurrency } from '@/lib/utils';
-import { 
-  Form, 
-  FormControl, 
-  FormField, 
-  FormItem, 
-  FormLabel, 
-  FormMessage 
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -56,17 +56,17 @@ export default function CheckoutPage() {
   const { cartItems, subtotal, clearCart } = useCart();
   const [, navigate] = useLocation();
   const { toast } = useToast();
-  
+
   // Payment method state
   const [paymentMethod, setPaymentMethod] = useState<
     "credit-card" | "paypal" | "sslcommerz"
   >("credit-card");
-  
+
   // Estimated tax and shipping
   const shipping = subtotal > 50 ? 0 : 9.99;
   const estimatedTax = subtotal * 0.1; // 10% tax rate
   const total = subtotal + estimatedTax + shipping;
-  
+
   // Form setup
   const form = useForm<CheckoutFormValues>({
     resolver: zodResolver(checkoutSchema),
@@ -85,10 +85,10 @@ export default function CheckoutPage() {
       cardCvc: "",
     },
   });
-  
+
   // Watch payment method to update UI
   const watchPaymentMethod = form.watch("paymentMethod");
-  
+
   // Handle payment method change
   const handlePaymentMethodChange = (
     value: "credit-card" | "paypal" | "sslcommerz"
@@ -96,7 +96,7 @@ export default function CheckoutPage() {
     setPaymentMethod(value);
     form.setValue("paymentMethod", value);
   };
-  
+
   // Create order mutation
   const createOrderMutation = useMutation({
     mutationFn: async (formData: CheckoutFormValues) => {
@@ -198,8 +198,8 @@ export default function CheckoutPage() {
           formData.paymentMethod === "credit-card"
             ? "card"
             : formData.paymentMethod === "paypal"
-            ? "paypal"
-            : "sslcommerz",
+              ? "paypal"
+              : "sslcommerz",
         items: formattedItems,
       };
 
@@ -279,14 +279,14 @@ export default function CheckoutPage() {
         title: "Order placed successfully",
         description: "Thank you for your purchase!",
       });
-      console.log("BBBBBBBB",response);
-      
+      console.log("BBBBBBBB", response);
+
       if (paymentMethod !== "sslcommerz") {
         navigate("/dashboard/orders");
       } else {
         console.log(response?.paymentUrl);
-        
-        if (response?.paymentUrl){
+
+        if (response?.paymentUrl) {
           window.location.replace(response?.paymentUrl);
         }
       }
@@ -301,13 +301,13 @@ export default function CheckoutPage() {
       });
     },
   });
-  
+
   // Test checkout API directly
   const testCheckoutAPI = async () => {
     console.log("[TEST] === STARTING COMPREHENSIVE API TEST ===");
     console.log("[TEST] Current user:", user);
     console.log("[TEST] User authenticated:", !!user?.id);
-    
+
     const testData = {
       shippingAddress: {
         firstName: "Test",
@@ -329,7 +329,7 @@ export default function CheckoutPage() {
     };
 
     console.log("[TEST] Request payload:", JSON.stringify(testData, null, 2));
-    
+
     // First test debug endpoint
     console.log("[TEST] Testing debug endpoint first...");
     try {
@@ -341,13 +341,13 @@ export default function CheckoutPage() {
         credentials: "include",
         body: JSON.stringify(testData)
       });
-      
+
       const debugData = await debugResponse.json();
       console.log("[TEST] Debug response:", debugData);
-      
+
       if (debugResponse.ok) {
         console.log("[TEST] Debug endpoint working, now testing actual order endpoint...");
-        
+
         // Now test actual order endpoint
         const orderResponse = await fetch("/api/orders", {
           method: "POST",
@@ -361,10 +361,10 @@ export default function CheckoutPage() {
 
         console.log("[TEST] Order response status:", orderResponse.status);
         console.log("[TEST] Order response headers:", Object.fromEntries(orderResponse.headers.entries()));
-        
+
         let orderData;
         const contentType = orderResponse.headers.get("content-type");
-        
+
         if (contentType && contentType.includes("application/json")) {
           orderData = await orderResponse.json();
           console.log("[TEST] Order response JSON:", orderData);
@@ -372,7 +372,7 @@ export default function CheckoutPage() {
           orderData = await orderResponse.text();
           console.log("[TEST] Order response text:", orderData);
         }
-        
+
         if (orderResponse.ok) {
           console.log("[TEST] SUCCESS - Order created!");
           toast({
@@ -404,7 +404,7 @@ export default function CheckoutPage() {
         variant: "destructive",
       });
     }
-    
+
     console.log("[TEST] === API TEST COMPLETE ===");
   };
 
@@ -435,38 +435,38 @@ export default function CheckoutPage() {
       });
       return;
     }
-    
+
     // Additional client-side validation for credit card
     if (values.paymentMethod === "credit-card") {
       if (!values.cardNumber || values.cardNumber.length < 16) {
-        form.setError("cardNumber", { 
-          type: "manual", 
-          message: "Please enter a valid card number" 
+        form.setError("cardNumber", {
+          type: "manual",
+          message: "Please enter a valid card number"
         });
         return;
       }
-      
+
       if (!values.cardExpiry || !/^\d{2}\/\d{2}$/.test(values.cardExpiry)) {
-        form.setError("cardExpiry", { 
-          type: "manual", 
-          message: "Please enter a valid expiration date (MM/YY)" 
+        form.setError("cardExpiry", {
+          type: "manual",
+          message: "Please enter a valid expiration date (MM/YY)"
         });
         return;
       }
-      
+
       if (!values.cardCvc || values.cardCvc.length < 3) {
-        form.setError("cardCvc", { 
-          type: "manual", 
-          message: "Please enter a valid CVC" 
+        form.setError("cardCvc", {
+          type: "manual",
+          message: "Please enter a valid CVC"
         });
         return;
       }
     }
-    
+
     console.log("[CHECKOUT] Final submission data:", values);
     createOrderMutation.mutate(values);
   };
-  
+
   // If cart is empty, redirect to products
   if (cartItems.length === 0 && !createOrderMutation.isPending) {
     return (
@@ -839,7 +839,8 @@ export default function CheckoutPage() {
                     <li key={item.id} className="py-6 flex">
                       <div className="flex-shrink-0 w-24 h-24 border border-gray-200 rounded-md overflow-hidden">
                         <img
-                          src={item.product.image || "/placeholder-product.png"}
+                          src={item.product.images[0]?.imageUrl || '/placeholder-product.png'}
+                          // src={item.product.image || "/placeholder-product.png"}
                           alt={item.product.name}
                           className="w-full h-full object-center object-cover"
                         />
@@ -864,14 +865,14 @@ export default function CheckoutPage() {
                             {item.product.categoryId === 1
                               ? "Smartphone"
                               : item.product.categoryId === 2
-                              ? "Laptop"
-                              : item.product.categoryId === 3
-                              ? "Audio"
-                              : item.product.categoryId === 4
-                              ? "Smart Home"
-                              : item.product.categoryId === 5
-                              ? "Gaming"
-                              : "Accessory"}
+                                ? "Laptop"
+                                : item.product.categoryId === 3
+                                  ? "Audio"
+                                  : item.product.categoryId === 4
+                                    ? "Smart Home"
+                                    : item.product.categoryId === 5
+                                      ? "Gaming"
+                                      : "Accessory"}
                           </p>
                         </div>
                         <div className="flex-1 flex items-end justify-between text-sm">

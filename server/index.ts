@@ -159,6 +159,7 @@ app.use((req, res, next) => {
   
 const port = Number(process.env.PORT) || 5000;
 const host = "0.0.0.0";
+// const host = "127.0.0.1";
 server.listen(port, host, () => {
   log(`serving on http://${host}:${port}`);
 });

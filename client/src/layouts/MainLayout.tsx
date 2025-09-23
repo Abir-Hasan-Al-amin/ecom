@@ -5,6 +5,7 @@ import Footer from '@/components/Footer';
 import CartSidebar from '@/components/CartSidebar';
 import CategorySidebar from '@/components/CategorySidebar';
 import MobileBottomNav from '@/components/MobileBottomNav';
+import MegaMenu from '@/components/MegaMenu';
 
 interface MainLayoutProps {
   children: ReactNode;
@@ -23,7 +24,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
     <div className="flex flex-col min-h-screen scroll-smooth">
       <Header setCartOpen={setIsCartOpen} />
       <CartSidebar isOpen={isCartOpen} onClose={() => setIsCartOpen(false)} />
-      
+
       <div className="flex-grow bg-gray-50 overflow-x-hidden pb-16 md:pb-0">
         {showSidebar ? (
           <div className="max-w-7xl mx-auto px-2 sm:px-4 lg:px-8 py-4">
@@ -34,25 +35,21 @@ export default function MainLayout({ children }: MainLayoutProps) {
                   <CategorySidebar />
                 </div>
               </div>
-              
+
               {/* Main content */}
-              <div className="flex-1 min-w-0">
-                {children}
-              </div>
+              <div className="flex-1 min-w-0">{children}</div>
             </div>
           </div>
         ) : (
-          <main className="pb-16 md:pb-0">
-            {children}
-          </main>
+          <main className="pb-16 md:pb-0">{children}</main>
         )}
       </div>
-      
+
       <Footer />
-      
+
       {/* Mobile Bottom Navigation - Hidden on desktop */}
       <MobileBottomNav />
-      
+
       {/* Mobile bottom spacing to account for fixed bottom nav */}
       <div className="h-16 md:hidden" />
     </div>
