@@ -1,28 +1,28 @@
-import { useState, useEffect } from 'react';
-import airConditionerIcon from '@assets/air-conditioner_1751233865728.png';
-import { Link } from 'wouter';
-import { useQuery } from '@tanstack/react-query';
-import { Product, ProductWithImageUrls, Category } from '@shared/schema';
-import { Button } from '@/components/ui/button';
-import { 
-  Badge, 
-  ShoppingCart, 
-  Star, 
-  StarHalf, 
-  ChevronDown,
-  Truck,
-  CreditCard,
-  ShieldCheck,
-  Heart
-} from 'lucide-react';
-import { Skeleton } from '@/components/ui/skeleton';
-import { formatCurrency } from '@/lib/utils';
-import { useCart } from '@/contexts/cart-context';
+import { HeroBannerSlider } from "@/components/HeroBannerSlider";
+import ResponsiveProductGrid from "@/components/ResponsiveProductGrid";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useCart } from "@/contexts/cart-context";
 import { useAuth } from "@/hooks/use-auth";
-import { useToast } from '@/hooks/use-toast';
-import ResponsiveProductGrid, { DenseProductGrid, FeaturedProductGrid } from '@/components/ResponsiveProductGrid';
-import ProductCard from '@/components/ProductCard';
-import { HeroBannerSlider } from '@/components/HeroBannerSlider';
+import { useToast } from "@/hooks/use-toast";
+import { formatCurrency } from "@/lib/utils";
+import airConditionerIcon from "@assets/air-conditioner_1751233865728.png";
+import { Category, ProductWithImageUrls } from "@shared/schema";
+import { useQuery } from "@tanstack/react-query";
+import {
+  Badge,
+  CreditCard,
+  Heart,
+  ShieldCheck,
+  ShoppingCart,
+  Star,
+  StarHalf,
+  Truck,
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link } from "wouter";
+import AuthPopup from "./auth-page-popup";
+import CategoryProductsSlider from "./CategoryProductsSlider";
 
 // Category skeleton component
 export function CategorySkeleton() {
@@ -57,18 +57,21 @@ function ProductSkeleton() {
 }
 
 export default function HomePage() {
+  const [open, setOpen] = useState(false);
   const { addToCart } = useCart();
   const { user } = useAuth();
   const { toast } = useToast();
   const [wishlistItems, setWishlistItems] = useState<Set<number>>(new Set());
-  
+
   // Fetch featured products
-  const { data: featuredProducts, isLoading: isLoadingProducts } = useQuery<ProductWithImageUrls[]>({
-    queryKey: ['/api/products', { featured: true }],
+  const { data: featuredProducts, isLoading: isLoadingProducts } = useQuery<
+    ProductWithImageUrls[]
+  >({
+    queryKey: ["/api/products", { featured: true }],
     queryFn: async () => {
-      const res = await fetch('/api/products?featured=true');
+      const res = await fetch("/api/products?featured=true");
       if (!res.ok) {
-        throw new Error('Failed to fetch products');
+        throw new Error("Failed to fetch products");
       }
       return res.json();
     },
@@ -76,14 +79,16 @@ export default function HomePage() {
     staleTime: 0,
     refetchOnWindowFocus: true,
   });
-  
+
   // Fetch categories
-  const { data: categories, isLoading: isLoadingCategories } = useQuery<Category[]>({
-    queryKey: ['/api/categories'],
+  const { data: categories, isLoading: isLoadingCategories } = useQuery<
+    Category[]
+  >({
+    queryKey: ["/api/categories"],
     queryFn: async () => {
-      const res = await fetch('/api/categories');
+      const res = await fetch("/api/categories");
       if (!res.ok) {
-        throw new Error('Failed to fetch categories');
+        throw new Error("Failed to fetch categories");
       }
       return res.json();
     },
@@ -91,14 +96,14 @@ export default function HomePage() {
     staleTime: 0,
     refetchOnWindowFocus: true,
   });
-  
+
   // Also fetch products on sale
   const { data: saleProducts } = useQuery<ProductWithImageUrls[]>({
-    queryKey: ['/api/products', { sale: true }],
+    queryKey: ["/api/products", { sale: true }],
     queryFn: async () => {
-      const res = await fetch('/api/products?sale=true');
+      const res = await fetch("/api/products?sale=true");
       if (!res.ok) {
-        throw new Error('Failed to fetch sale products');
+        throw new Error("Failed to fetch sale products");
       }
       return res.json();
     },
@@ -106,56 +111,71 @@ export default function HomePage() {
     staleTime: 0,
     refetchOnWindowFocus: true,
   });
-  
+
   // Load wishlist status for all products
   useEffect(() => {
     if (user && (featuredProducts || saleProducts)) {
-      const allProducts = [...(featuredProducts || []), ...(saleProducts || [])];
-      allProducts.forEach(product => {
+      const allProducts = [
+        ...(featuredProducts || []),
+        ...(saleProducts || []),
+      ];
+      allProducts.forEach((product) => {
         fetch(`/api/wishlist/check?productId=${product.id}`, {
-          credentials: 'include',
+          credentials: "include",
           headers: {
-            'Content-Type': 'application/json',
+            "Content-Type": "application/json",
           },
         })
-        .then(res => {
-          if (!res.ok) {
-            console.warn(`Wishlist check failed for product ${product.id}: ${res.status}`);
-            return null;
-          }
-          return res.json();
-        })
-        .then(data => {
-          if (data && data.inWishlist) {
-            setWishlistItems(prev => new Set([...Array.from(prev), product.id]));
-          }
-        })
-        .catch(error => {
-          console.warn(`Wishlist check error for product ${product.id}:`, error);
-        });
+          .then((res) => {
+            if (!res.ok) {
+              console.warn(
+                `Wishlist check failed for product ${product.id}: ${res.status}`
+              );
+              return null;
+            }
+            return res.json();
+          })
+          .then((data) => {
+            if (data && data.inWishlist) {
+              setWishlistItems(
+                (prev) => new Set([...Array.from(prev), product.id])
+              );
+            }
+          })
+          .catch((error) => {
+            console.warn(
+              `Wishlist check error for product ${product.id}:`,
+              error
+            );
+          });
       });
     }
   }, [user, featuredProducts, saleProducts]);
 
   const handleAddToCart = (product: ProductWithImageUrls) => {
-    addToCart({ productId: product.id, quantity: 1 });
+    if (!user) {
+      setOpen(true);
+    } else {
+      addToCart({ productId: product.id, quantity: 1 });
+    }
   };
 
   const handleWishlistToggle = async (product: ProductWithImageUrls) => {
     if (!user) {
+      setOpen(true);
       toast({
         title: "Login Required",
         description: "Please login to add items to your wishlist.",
-        variant: "destructive"
+        variant: "destructive",
       });
       return;
     }
 
     const isInWishlist = wishlistItems.has(product.id);
     const newState = !isInWishlist;
-    
+
     // Optimistic update
-    setWishlistItems(prev => {
+    setWishlistItems((prev) => {
       const newSet = new Set(prev);
       if (newState) {
         newSet.add(product.id);
@@ -164,25 +184,27 @@ export default function HomePage() {
       }
       return newSet;
     });
-    
+
     toast({
       title: newState ? "Added to Wishlist" : "Removed from Wishlist",
-      description: `${product.name} has been ${newState ? 'added to' : 'removed from'} your wishlist.`,
+      description: `${product.name} has been ${
+        newState ? "added to" : "removed from"
+      } your wishlist.`,
       className: "border-red-200 bg-red-50",
     });
 
     try {
-      const endpoint = newState ? '/api/wishlist/add' : '/api/wishlist/remove';
+      const endpoint = newState ? "/api/wishlist/add" : "/api/wishlist/remove";
       await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ productId: product.id })
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ productId: product.id }),
       });
     } catch (error) {
-      console.error('Wishlist error:', error);
+      console.error("Wishlist error:", error);
       // Revert on error
-      setWishlistItems(prev => {
+      setWishlistItems((prev) => {
         const newSet = new Set(prev);
         if (isInWishlist) {
           newSet.add(product.id);
@@ -193,109 +215,136 @@ export default function HomePage() {
       });
     }
   };
-  
+
   // Render star ratings
   const renderRating = (rating: number) => {
     const fullStars = Math.floor(rating);
     const hasHalfStar = rating % 1 >= 0.5;
     const stars = [];
-    
+
     for (let i = 0; i < fullStars; i++) {
-      stars.push(<Star key={`star-${i}`} className="text-yellow-400 h-4 w-4 fill-current" />);
+      stars.push(
+        <Star
+          key={`star-${i}`}
+          className="text-yellow-400 h-4 w-4 fill-current"
+        />
+      );
     }
-    
+
     if (hasHalfStar) {
-      stars.push(<StarHalf key="half-star" className="text-yellow-400 h-4 w-4 fill-current" />);
+      stars.push(
+        <StarHalf
+          key="half-star"
+          className="text-yellow-400 h-4 w-4 fill-current"
+        />
+      );
     }
-    
+
     return stars;
   };
-  
+
   // Calculate discount percentage
   const calculateDiscount = (original: number, discounted: number): number => {
     if (!original || !discounted || original <= discounted) return 0;
     return Math.round(((original - discounted) / original) * 100);
   };
+  console.log("whats going on", categories);
 
   return (
     <div>
       {/* Hero Banner Slider */}
       <HeroBannerSlider />
-      
+
       {/* Service benefits - iPhone optimized */}
       <section className="py-4 sm:py-6 border-b mx-2 sm:mx-0">
         <div className="grid grid-cols-2 min-[360px]:grid-cols-3 min-[375px]:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3 sm:gap-4 max-w-screen-xl mx-auto overflow-x-hidden">
           <div className="flex items-center justify-center text-center bg-white p-3 rounded-lg shadow-sm min-h-[80px] sm:min-h-[90px]">
             <div>
               <Truck className="h-8 w-8 sm:h-10 sm:w-10 text-blue-600 mx-auto mb-2" />
-              <p className="text-xs sm:text-sm font-medium leading-tight">3 Hours Delivery</p>
+              <p className="text-xs sm:text-sm font-medium leading-tight">
+                3 Hours Delivery
+              </p>
             </div>
           </div>
           <div className="flex items-center justify-center text-center bg-white p-3 rounded-lg shadow-sm min-h-[80px] sm:min-h-[90px]">
             <div>
               <CreditCard className="h-8 w-8 sm:h-10 sm:w-10 text-red-500 mx-auto mb-2" />
-              <p className="text-xs sm:text-sm font-medium leading-tight">0% EMI Facility</p>
+              <p className="text-xs sm:text-sm font-medium leading-tight">
+                0% EMI Facility
+              </p>
             </div>
           </div>
           <div className="flex items-center justify-center text-center bg-white p-3 rounded-lg shadow-sm min-h-[80px] sm:min-h-[90px]">
             <div>
               <Badge className="h-8 w-8 sm:h-10 sm:w-10 text-purple-600 mx-auto mb-2" />
-              <p className="text-xs sm:text-sm font-medium leading-tight">Up to 50% Discount</p>
+              <p className="text-xs sm:text-sm font-medium leading-tight">
+                Up to 50% Discount
+              </p>
             </div>
           </div>
           <div className="flex items-center justify-center text-center bg-white p-3 rounded-lg shadow-sm min-h-[80px] sm:min-h-[90px]">
             <div>
               <ShieldCheck className="h-8 w-8 sm:h-10 sm:w-10 text-green-600 mx-auto mb-2" />
-              <p className="text-xs sm:text-sm font-medium leading-tight">Best Price Guarantee</p>
+              <p className="text-xs sm:text-sm font-medium leading-tight">
+                Best Price Guarantee
+              </p>
             </div>
           </div>
           <div className="flex items-center justify-center text-center bg-white p-3 rounded-lg shadow-sm min-h-[80px] sm:min-h-[90px] col-span-2 sm:col-span-1">
             <div>
               <Star className="h-8 w-8 sm:h-10 sm:w-10 text-yellow-500 mx-auto mb-2 fill-current" />
-              <p className="text-xs sm:text-sm font-medium leading-tight">100% Genuine Products</p>
+              <p className="text-xs sm:text-sm font-medium leading-tight">
+                100% Genuine Products
+              </p>
             </div>
           </div>
         </div>
       </section>
-      
+
       {/* Categories section - iPhone optimized */}
       <section className="py-6 sm:py-8 mx-2 sm:mx-0">
-        <h2 className="pickaboo-section-title text-lg sm:text-xl mb-4">Top Categories</h2>
+        <h2 className="pickaboo-section-title text-lg sm:text-xl mb-4">
+          Top Categories
+        </h2>
         <div className="grid grid-cols-2 min-[360px]:grid-cols-2 min-[375px]:grid-cols-3 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4 max-w-screen-xl mx-auto overflow-x-hidden">
-          {isLoadingCategories ? (
-            Array(6).fill(0).map((_, index) => (
-              <CategorySkeleton key={index} />
-            ))
-          ) : (
-            categories?.map((category) => (
-              <Link key={category.id} href={`/categories/${category.slug}`}>
-                <div className="pickaboo-card group bg-white p-4 flex flex-col items-center justify-center cursor-pointer min-h-[120px] touch-manipulation">
-                  <div className="w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center bg-blue-50 rounded-full p-2 sm:p-3 mb-2 sm:mb-3">
-                    {category.name === 'Air Conditioners' ? (
-                      <img 
-                        src={airConditionerIcon}
-                        alt={category.name} 
-                        className="w-10 h-10 sm:w-12 sm:h-12 object-contain" 
-                      />
-                    ) : (
-                      <img 
-                        src={category.image || 'https://cdn.pixabay.com/photo/2017/03/25/23/32/air-conditioning-2174174_1280.jpg'} 
-                        alt={category.name} 
-                        className="w-10 h-10 sm:w-12 sm:h-12 object-cover rounded-lg" 
-                        onError={(e) => {
-                          e.currentTarget.src = 'https://cdn.pixabay.com/photo/2017/03/25/23/32/air-conditioning-2174174_1280.jpg';
-                        }}
-                      />
-                    )}
+          {isLoadingCategories
+            ? Array(6)
+                .fill(0)
+                .map((_, index) => <CategorySkeleton key={index} />)
+            : categories?.map((category) => (
+                <Link key={category.id} href={`/categories/${category.slug}`}>
+                  <div className="pickaboo-card group bg-white p-4 flex flex-col items-center justify-center cursor-pointer min-h-[120px] touch-manipulation">
+                    <div className="w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center bg-blue-50 rounded-full p-2 sm:p-3 mb-2 sm:mb-3">
+                      {category.name === "Air Conditioners" ? (
+                        <img
+                          src={airConditionerIcon}
+                          alt={category.name}
+                          className="w-10 h-10 sm:w-12 sm:h-12 object-contain"
+                        />
+                      ) : (
+                        <img
+                          src={
+                            category.image ||
+                            "https://cdn.pixabay.com/photo/2017/03/25/23/32/air-conditioning-2174174_1280.jpg"
+                          }
+                          alt={category.name}
+                          className="w-10 h-10 sm:w-12 sm:h-12 object-cover rounded-lg"
+                          onError={(e) => {
+                            e.currentTarget.src =
+                              "https://cdn.pixabay.com/photo/2017/03/25/23/32/air-conditioning-2174174_1280.jpg";
+                          }}
+                        />
+                      )}
+                    </div>
+                    <h3 className="text-xs sm:text-sm text-center font-medium leading-tight px-1">
+                      {category.name}
+                    </h3>
                   </div>
-                  <h3 className="text-xs sm:text-sm text-center font-medium leading-tight px-1">{category.name}</h3>
-                </div>
-              </Link>
-            ))
-          )}
+                </Link>
+              ))}
         </div>
       </section>
-      
+
       {/* Flash sale - iPhone optimized */}
       <section className="py-6 sm:py-8 bg-white rounded-md mx-2 sm:mx-0">
         <div className="flex items-center justify-between mb-4">
@@ -303,31 +352,43 @@ export default function HomePage() {
             <Badge className="h-4 w-4 sm:h-5 sm:w-5 text-red-500 mr-2" />
             <h2 className="text-lg sm:text-xl font-bold">Flash Sale</h2>
           </div>
-          <Button variant="outline" size="sm" className="min-h-[44px] px-4" asChild>
+          <Button
+            variant="outline"
+            size="sm"
+            className="min-h-[44px] px-4"
+            asChild
+          >
             <Link href="/products?sale=true">View All</Link>
           </Button>
         </div>
-        
+
         <ResponsiveProductGrid>
           {saleProducts?.slice(0, 4).map((product) => (
-            <div key={product.id} className="pickaboo-card bg-white group relative">
+            <div
+              key={product.id}
+              className="pickaboo-card bg-white group relative"
+            >
               <Link href={`/products/${product.slug}`}>
                 <div className="absolute inset-0 z-10" aria-hidden="true"></div>
               </Link>
-              
+
               <div className="relative">
-                <img 
-                  src={product.imageUrls?.[0] || product.image || '/placeholder-product.png'} 
-                  alt={product.name} 
-                  className="w-full h-32 md:h-40 object-contain p-2 md:p-4"
+                <img
+                  src={
+                    product.imageUrls?.[0] ||
+                    product.image ||
+                    "/placeholder-product.png"
+                  }
+                  alt={product.name}
+                  className="w-full h-32 md:h-40 object-contain p-2 md:p-4 group-hover:scale-105"
                 />
-                
+
                 {/* Heart Wishlist Button - Mobile optimized */}
                 <button
-                  className={`absolute top-2 right-2 min-w-[44px] min-h-[44px] w-11 h-11 rounded-full shadow-lg border-2 flex items-center justify-center cursor-pointer transition-all duration-200 hover:scale-110 active:scale-95 z-20 touch-target ${
+                  className={`absolute top-3 right-3 min-w-[44px] min-h-[44px] w-10 h-10 rounded-full shadow-lg border-2 flex items-center justify-center cursor-pointer transition-all duration-200 hover:scale-110 active:scale-95 z-20 ${
                     wishlistItems.has(product.id)
-                      ? 'bg-red-500 border-red-500 text-white' 
-                      : 'bg-white border-gray-300 text-gray-600 hover:border-red-300 hover:text-red-500'
+                      ? "bg-red-500 border-red-500 text-white"
+                      : "bg-white border-gray-300 text-gray-600 hover:border-red-300 hover:text-red-500"
                   }`}
                   onClick={(e) => {
                     e.preventDefault();
@@ -335,21 +396,23 @@ export default function HomePage() {
                     handleWishlistToggle(product);
                   }}
                 >
-                  <Heart 
-                    className={`h-3 w-3 md:h-5 md:w-5 ${wishlistItems.has(product.id) ? 'fill-current' : ''}`} 
+                  <Heart
+                    className={`h-3 w-3 md:h-5 md:w-5 ${
+                      wishlistItems.has(product.id) ? "fill-current" : ""
+                    }`}
                   />
                 </button>
-                
+
                 {product.compareAtPrice && (
                   <div className="absolute top-1 left-1 md:top-2 md:left-2 bg-red-500 text-white text-xs font-bold px-1 md:px-2 py-0.5 md:py-1 rounded">
-                    {calculateDiscount(product.compareAtPrice, product.price)}% OFF
+                    {calculateDiscount(product.compareAtPrice, product.price)}%
+                    OFF
                   </div>
                 )}
-                
-                <Button 
-                  variant="ghost" 
+                <Button
+                  variant="ghost"
                   size="icon"
-                  className="absolute bottom-2 right-2 min-w-[44px] min-h-[44px] bg-blue-50 hover:bg-blue-100 rounded-full z-20 touch-target"
+                  className="absolute bottom-2 right-2 min-w-[44px] min-h-[44px] bg-blue-50 hover:bg-blue-100 rounded-full z-20 touch-target transition-all duration-200 hover:scale-110"
                   onClick={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
@@ -359,14 +422,16 @@ export default function HomePage() {
                   <ShoppingCart className="h-4 w-4 text-blue-700" />
                 </Button>
               </div>
-              
+
               <div className="p-2 md:p-3 border-t">
                 <h3 className="text-xs md:text-sm font-medium text-gray-900 line-clamp-2 h-8 md:h-10">
                   {product.name}
                 </h3>
-                
+
                 <div className="mt-1 md:mt-2">
-                  <span className="pickaboo-price text-sm md:text-base">{formatCurrency(product.price)}</span>
+                  <span className="pickaboo-price text-sm md:text-base">
+                    {formatCurrency(product.price)}
+                  </span>
                   {product.compareAtPrice && (
                     <span className="ml-1 md:ml-2 text-xs md:text-sm line-through text-gray-500">
                       {formatCurrency(product.compareAtPrice)}
@@ -378,7 +443,7 @@ export default function HomePage() {
           ))}
         </ResponsiveProductGrid>
       </section>
-      
+
       {/* Featured Products section - Pickaboo style */}
       <section className="py-8">
         <div className="flex items-center justify-between mb-4">
@@ -387,97 +452,111 @@ export default function HomePage() {
             <Link href="/products?featured=true">View All</Link>
           </Button>
         </div>
-        
+
         <div className="grid grid-cols-2 min-[360px]:grid-cols-2 min-[375px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 md:gap-4 max-w-screen-xl mx-auto overflow-x-hidden">
-          {isLoadingProducts ? (
-            Array(8).fill(0).map((_, index) => (
-              <ProductSkeleton key={index} />
-            ))
-          ) : (
-            featuredProducts?.map((product) => (
-              <div key={product.id} className="pickaboo-card bg-white group relative">
-                <Link href={`/products/${product.slug}`}>
-                  <div className="absolute inset-0 z-10" aria-hidden="true"></div>
-                </Link>
-                
-                <div className="relative">
-                  <img 
-                    src={product.imageUrls?.[0] || product.image || '/placeholder-product.png'} 
-                    alt={product.name} 
-                    className="w-full h-32 md:h-40 object-contain p-2 md:p-4"
-                  />
-                  
-                  {/* Heart Wishlist Button */}
-                  <button
-                    className={`absolute top-1 right-1 md:top-2 md:right-2 w-8 h-8 md:w-10 md:h-10 rounded-full shadow-lg border-2 flex items-center justify-center cursor-pointer transition-all duration-200 hover:scale-110 active:scale-95 z-50 ${
-                      wishlistItems.has(product.id)
-                        ? 'bg-red-500 border-red-500 text-white' 
-                        : 'bg-white border-gray-300 text-gray-600 hover:border-red-300 hover:text-red-500'
-                    }`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      handleWishlistToggle(product);
-                    }}
-                  >
-                    <Heart 
-                      className={`h-3 w-3 md:h-5 md:w-5 ${wishlistItems.has(product.id) ? 'fill-current' : ''}`} 
+          {isLoadingProducts
+            ? Array(8)
+                .fill(0)
+                .map((_, index) => <ProductSkeleton key={index} />)
+            : featuredProducts?.map((product) => (
+                <div
+                  key={product.id}
+                  className="pickaboo-card bg-white group relative"
+                >
+                  <Link href={`/products/${product.slug}`}>
+                    <div
+                      className="absolute inset-0 z-10"
+                      aria-hidden="true"
+                    ></div>
+                  </Link>
+
+                  <div className="relative">
+                    <img
+                      src={
+                        product.imageUrls?.[0] ||
+                        product.image ||
+                        "/placeholder-product.png"
+                      }
+                      alt={product.name}
+                      className="w-full h-32 md:h-40 object-contain p-2 md:p-4"
                     />
-                  </button>
-                  
-                  {product.isNew && (
-                    <div className="absolute top-1 left-1 md:top-2 md:left-2 bg-blue-500 text-white text-xs font-bold px-1 md:px-2 py-0.5 md:py-1 rounded">
-                      NEW
-                    </div>
-                  )}
-                  
-                  <Button 
-                    variant="ghost" 
-                    size="icon"
-                    className="absolute bottom-0 right-1 md:right-2 bg-blue-50 hover:bg-blue-100 rounded-full p-1 md:p-2 z-20"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      handleAddToCart(product);
-                    }}
-                  >
-                    <ShoppingCart className="h-3 w-3 md:h-4 md:w-4 text-blue-700" />
-                  </Button>
-                </div>
-                
-                <div className="p-2 md:p-3 border-t">
-                  <h3 className="text-xs md:text-sm font-medium text-gray-900 line-clamp-2 h-8 md:h-10">
-                    {product.name}
-                  </h3>
-                  
-                  {/* Rating */}
-                  <div className="flex items-center mt-1">
-                    <div className="flex">
-                      {renderRating(Number(product.rating) || 0)}
-                    </div>
-                    <span className="ml-1 text-xs text-gray-500">({product.reviewCount})</span>
-                  </div>
-                  
-                  <div className="mt-1 md:mt-2">
-                    <span className="pickaboo-price text-sm md:text-base">{formatCurrency(product.price)}</span>
-                    {product.compareAtPrice && (
-                      <span className="ml-1 md:ml-2 text-xs md:text-sm line-through text-gray-500">
-                        {formatCurrency(product.compareAtPrice)}
-                      </span>
+
+                    {/* Heart Wishlist Button */}
+                    <button
+                      className={`absolute top-3 right-3 min-w-[44px] min-h-[44px] w-10 h-10 rounded-full shadow-lg border-2 flex items-center justify-center cursor-pointer transition-all duration-200 hover:scale-110 active:scale-95 z-20 ${
+                        wishlistItems.has(product.id)
+                          ? "bg-red-500 border-red-500 text-white"
+                          : "bg-white border-gray-300 text-gray-600 hover:border-red-300 hover:text-red-500"
+                      }`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        handleWishlistToggle(product);
+                      }}
+                    >
+                      <Heart
+                        className={`h-3 w-3 md:h-5 md:w-5 ${
+                          wishlistItems.has(product.id) ? "fill-current" : ""
+                        }`}
+                      />
+                    </button>
+
+                    {product.isNew && (
+                      <div className="absolute top-1 left-1 md:top-2 md:left-2 bg-blue-500 text-white text-xs font-bold px-1 md:px-2 py-0.5 md:py-1 rounded">
+                        NEW
+                      </div>
                     )}
+
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="absolute bottom-0 right-1 md:right-2 bg-blue-50 hover:bg-blue-100 rounded-full p-1 md:p-2 z-20"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        handleAddToCart(product);
+                      }}
+                    >
+                      <ShoppingCart className="h-3 w-3 md:h-4 md:w-4 text-blue-700" />
+                    </Button>
+                  </div>
+
+                  <div className="p-2 md:p-3 border-t">
+                    <h3 className="text-xs md:text-sm font-medium text-gray-900 line-clamp-2 h-8 md:h-10">
+                      {product.name}
+                    </h3>
+
+                    {/* Rating */}
+                    <div className="flex items-center mt-1">
+                      <div className="flex">
+                        {renderRating(Number(product.rating) || 0)}
+                      </div>
+                      <span className="ml-1 text-xs text-gray-500">
+                        ({product.reviewCount})
+                      </span>
+                    </div>
+
+                    <div className="mt-1 md:mt-2">
+                      <span className="pickaboo-price text-sm md:text-base">
+                        {formatCurrency(product.price)}
+                      </span>
+                      {product.compareAtPrice && (
+                        <span className="ml-1 md:ml-2 text-xs md:text-sm line-through text-gray-500">
+                          {formatCurrency(product.compareAtPrice)}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))
-          )}
+              ))}
         </div>
       </section>
-      
-
-      
-
-
-
+      <CategoryProductsSlider
+        handleWishlistToggle={handleWishlistToggle}
+        handleAddToCart={handleAddToCart}
+        wishlistItems={wishlistItems}
+      />
+      <AuthPopup open={open} onOpenChange={setOpen} />
     </div>
   );
 }
