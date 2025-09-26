@@ -37,6 +37,7 @@ import { ProductReviews } from '@/components/ProductReviews';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import AuthPopup from './auth-page-popup';
 
 interface ProductDetailPageProps {
   slug: string;
@@ -52,7 +53,7 @@ export default function ProductDetailPage({ slug }: ProductDetailPageProps) {
   const { addToCart } = useCart();
   const [, navigate] = useLocation();
   const { toast } = useToast();
-
+const [open, setOpen] = useState(false);
   // Get current user for reviews
   const { data: user } = useQuery({
     queryKey: ['/api/user'],
@@ -118,13 +119,17 @@ export default function ProductDetailPage({ slug }: ProductDetailPageProps) {
   
   // Handle add to cart
   const handleAddToCart = () => {
-    if (product) {
+    if(!user){
+setOpen(true);
+    }else {
+      if (product) {
       addToCart({ productId: product.id, quantity });
       toast({
         title: "Added to Cart",
         description: `${product.name} has been added to your cart.`,
         className: "border-green-200 bg-green-50",
       });
+    }
     }
   };
   
@@ -790,6 +795,7 @@ export default function ProductDetailPage({ slug }: ProductDetailPageProps) {
               </div>
             </TabsContent>
           </Tabs>
+          <AuthPopup open={open} onOpenChange={setOpen} />
         </div>
       </div>
     </div>
